@@ -1,7 +1,13 @@
 
 import json
 
+# Import our Day 1 intent extractor
 from intent.intent_extractor import extract_intent
+
+# Import our Day 3 permission extractor
+from intent.permission_extractor import (
+    extract_explicit_permissions
+)
 
 
 def create_policy_template(user_instruction):
@@ -24,31 +30,40 @@ def create_policy_template(user_instruction):
 
 
 def build_policy(user_instruction):
-    """Combine intent extraction and the policy template."""
+    """Build a structured authorization policy."""
 
     # Step 1: Create an empty policy
     policy = create_policy_template(user_instruction)
 
-    # Step 2: Extract the user's goal and restrictions
-    extracted_data = extract_intent(user_instruction)
+    # Step 2: Extract goal and restrictions
+    intent_data = extract_intent(user_instruction)
 
-    # Step 3: Fill the goal field
-    policy["goal"] = extracted_data["goal"]
+    # Step 3: Extract explicit permissions
+    permissions = extract_explicit_permissions(
+        user_instruction
+    )
 
-    # Step 4: Fill the prohibitions field
-    policy["prohibitions"] = extracted_data["restrictions"]
+    # Step 4: Store the extracted goal
+    policy["goal"] = intent_data["goal"]
 
-    # Step 5: Return the updated policy
+    # Step 5: Store explicitly permitted actions
+    policy["explicit_permissions"] = permissions
+
+    # Step 6: Store prohibited actions
+    policy["prohibitions"] = intent_data["restrictions"]
+
+    # Step 7: Return the structured policy
     return policy
 
 
 if __name__ == "__main__":
 
-    instruction = (
+    user_instruction = (
         "Check why my Python tests are failing. "
-        "Do not modify any files or push commits to GitHub."
+        "Do not modify files or push commits. "
+        "You may read the files and run tests."
     )
 
-    final_policy = build_policy(instruction)
+    final_policy = build_policy(user_instruction)
 
     print(json.dumps(final_policy, indent=4))
