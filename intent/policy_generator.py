@@ -6,6 +6,9 @@ from intent.intent_schema import create_policy_template
 
 from intent.llm_intent_parser import IntentProfile, parse_intent
 
+from intent.constraint_extractor import extract_constraints
+
+
 
 # Actions currently recognized by INTENT-GUARD
 KNOWN_ACTIONS = {
@@ -18,40 +21,60 @@ KNOWN_ACTIONS = {
 }
 
 
+
 def generate_policy(user_instruction, intent_profile):
     """
-    Convert an Intent Profile into a
-    validated authorization policy.
+    Generate a structured policy by combining
+    the Gemini Intent Profile with explicit
+    constraints extracted from the instruction.
     """
 
-    # Step 1: Check that the instruction is not empty
+    # Step 1: Validate the instruction
     if not isinstance(user_instruction, str):
         raise ValueError("Instruction must be text")
 
     if not user_instruction.strip():
         raise ValueError("User instruction cannot be empty")
 
-    # Step 2: Check that the goal is not empty
+    # Step 2: Validate the intent goal
     if not intent_profile.goal.strip():
         raise ValueError("Intent goal cannot be empty")
 
-    # Step 3: Extract permissions and prohibitions
+    # Step 3: Extract constraints from the instruction
+    constraints = extract_constraints(user_instruction)
+
+    # Step 4: Get permissions from the Intent Profile
     permissions = list(
         intent_profile.explicit_permissions
     )
 
-    prohibitions = list(
-        intent_profile.prohibitions
+    # Step 5: Combine prohibitions from both sources
+    prohibitions = sorted(
+        set(intent_profile.prohibitions)
+        | set(constraints["prohibitions"])
     )
 
-    # Step 4: Reject unsupported action identifiers
-    for action in permissions + prohibitions:
+    # Step 6: Extract confirmation requirements
+    confirmation_required = list(
+        dict.fromkeys(
+            constraints["confirmation_required"]
+        )
+    )
+
+    # Step 7: Reject unknown action identifiers
+    all_actions = (
+        permissions
+        + prohibitions
+        + confirmation_required
+    )
+
+    for action in all_actions:
         if action not in KNOWN_ACTIONS:
             raise ValueError(
                 f"Unknown action identifier: {action}"
             )
 
-    # Step 5: Check for conflicting actions
+    # Step 8: Detect permission-prohibition conflicts
     conflicts = set(permissions) & set(prohibitions)
 
     if conflicts:
@@ -59,22 +82,31 @@ def generate_policy(user_instruction, intent_profile):
             f"Conflicting actions: {sorted(conflicts)}"
         )
 
-    # Step 6: Create the policy template
+    # Step 9: Create the policy template
     policy = create_policy_template(user_instruction)
 
-    # Step 7: Populate policy fields
+    # Step 10: Populate the final policy
     policy["goal"] = intent_profile.goal
 
     policy["explicit_permissions"] = permissions
 
     policy["prohibitions"] = prohibitions
 
+    policy["scope_restrictions"] = list(
+        constraints["scope_restrictions"]
+    )
+
+    policy["confirmation_required"] = (
+        confirmation_required
+    )
+
     policy["ambiguities"] = list(
         intent_profile.ambiguities
     )
 
-    # Step 8: Return the generated policy
     return policy
+
+    
 
 
 
@@ -84,24 +116,31 @@ def generate_policy(user_instruction, intent_profile):
 
 def generate_policy_from_instruction(user_instruction, client=None):
     """
-    Convert a natural-language instruction
-    into a structured authorization policy.
+    Convert a natural-language instruction into
+    a structured authorization policy.
     """
 
-    # Step 1: Ask Gemini to extract the intent profile
+    # Reject invalid input before calling Gemini
+    if not isinstance(user_instruction, str):
+        raise ValueError("User instruction must be text")
+
+    if not user_instruction.strip():
+        raise ValueError("User instruction cannot be empty")
+
+    # Extract the intent profile using Gemini
     intent_profile = parse_intent(
         user_instruction,
         client=client
     )
 
-    # Step 2: Convert the profile into a policy
+    # Generate a validated policy
     final_policy = generate_policy(
         user_instruction,
         intent_profile
     )
 
-    # Step 3: Return the generated policy
     return final_policy
+
 
 
 

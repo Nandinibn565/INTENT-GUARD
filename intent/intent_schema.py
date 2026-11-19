@@ -20,6 +20,7 @@ def create_policy_template(user_instruction):
         "explicit_permissions": [],
         "inferred_actions": [],
         "prohibitions": [],
+        "scope_restrictions": [],
         "confirmation_required": [],
         "preconditions": [],
         "completion_criteria": [],
