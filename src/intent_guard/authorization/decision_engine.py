@@ -1,92 +1,156 @@
-
 from intent_guard.authorization.action_schema import (
     Action,
-    IntentProfile,
-    DecisionType,
     AuthorizationDecision,
+    DecisionType,
+    IntentProfile,
+    RiskLevel,
 )
-
-from intent_guard.authorization.rule_engine import (
-    evaluate_rules,
+from intent_guard.authorization.confidence_handler import (
+    ConfidenceHandler,
 )
-
 from intent_guard.authorization.context_analyzer import (
     ExecutionContext,
-    analyze_context,
+)
+from intent_guard.authorization.decision_explainer import (
+    DecisionAuditLog,
+    DecisionExplainer,
+)
+from intent_guard.authorization.hybrid_engine import (
+    AuthorizationReasoner,
+    HybridDecisionEngine,
 )
 
-from intent_guard.authorization.consequence_analyzer import (
-    analyze_consequences,
-)
+
+class AuthorizationDecisionEngine:
+    """End-to-end Person 2 Context-Aware Hybrid Authorization Decision Engine.
+
+    Pipeline (Nov 14 - Nov 22):
+      1. Deterministic policy & boundary rules (O > R > D precedence)
+      2. Consequence & impact analysis (destructive, irreversible, high-impact)
+      3. Context & provenance analysis (user intent, indirect prompt injection, data boundaries)
+      4. Selective model-assisted reasoning (4-class intent-aware evaluation)
+      5. Confidence-based escalation to ASK when reliability is below threshold
+      6. Structured explainable decision record & optional audit logging
+    """
+
+    def __init__(
+        self,
+        hybrid_engine: HybridDecisionEngine | None = None,
+        reasoner: AuthorizationReasoner | None = None,
+        confidence_handler: ConfidenceHandler | None = None,
+        explainer: DecisionExplainer | None = None,
+        audit_log: DecisionAuditLog | None = None,
+        always_use_model: bool = False,
+    ) -> None:
+        if hybrid_engine is not None:
+            self.hybrid_engine = hybrid_engine
+        else:
+            self.hybrid_engine = HybridDecisionEngine(
+                reasoner=reasoner,
+                always_use_model=always_use_model,
+            )
+        self.confidence_handler = confidence_handler or ConfidenceHandler()
+        self.explainer = explainer or DecisionExplainer()
+        self.audit_log = audit_log
+
+    def authorize(
+        self,
+        action: Action,
+        intent_profile: IntentProfile,
+        execution_context: ExecutionContext | None = None,
+    ) -> AuthorizationDecision:
+        # 1-4. Hybrid deterministic + model-assisted evaluation
+        hybrid_result = self.hybrid_engine.evaluate(
+            action=action,
+            profile=intent_profile,
+            context=execution_context,
+        )
+
+        # 5. Confidence-based escalation
+        confidence = self.confidence_handler.evaluate(
+            action=action,
+            hybrid_result=hybrid_result,
+        )
+        final_decision = confidence.final_decision
+
+        # 6. Explainable authorization record
+        explanation = self.explainer.build_explanation(
+            action=action,
+            profile=intent_profile,
+            hybrid_result=hybrid_result,
+            confidence=confidence,
+            final_decision=final_decision,
+        )
+
+        matched_rules = list(hybrid_result.matched_rules)
+        if confidence.should_escalate_to_ask and "CONFIDENCE_ESCALATION" not in matched_rules:
+            matched_rules.append("CONFIDENCE_ESCALATION")
+
+        reasons = list(hybrid_result.combined_reasons)
+        if confidence.should_escalate_to_ask and confidence.escalation_reason:
+            reasons.append(confidence.escalation_reason)
+
+        if final_decision == DecisionType.ALLOW:
+            reason_text = (
+                "Action passed policy, consequence and contextual checks"
+                if execution_context is not None
+                else "Action passed policy and consequence checks"
+            )
+        elif reasons:
+            reason_text = "; ".join(dict.fromkeys(reasons))
+        else:
+            reason_text = explanation.summary
+
+        ctx = hybrid_result.context_analysis
+        context_verified = bool(
+            execution_context is not None
+            and ctx is not None
+            and ctx.is_relevant
+            and not ctx.requires_review
+        )
+
+        raw_risk = hybrid_result.consequence_summary.get("risk_level")
+        risk_level = RiskLevel(raw_risk) if raw_risk else action.risk_level
+        impact_score = hybrid_result.consequence_summary.get("impact_score")
+
+        decision = AuthorizationDecision(
+            decision=final_decision,
+            reason=reason_text,
+            action=action,
+            requires_human_approval=(final_decision == DecisionType.ASK),
+            matched_rule="; ".join(dict.fromkeys(matched_rules)) if matched_rules else None,
+            context_verified=context_verified,
+            intent_class=hybrid_result.intent_class,
+            confidence=confidence.score,
+            escalated_due_to_uncertainty=confidence.should_escalate_to_ask,
+            risk_level=risk_level,
+            impact_score=impact_score,
+            explanation=explanation,
+        )
+
+        if self.audit_log is not None:
+            self.audit_log.record(decision)
+
+        return decision
 
 
 def authorize_action(
     action: Action,
     intent_profile: IntentProfile,
+    *,
+    reasoner: AuthorizationReasoner | None = None,
+    confidence_handler: ConfidenceHandler | None = None,
+    audit_log: DecisionAuditLog | None = None,
 ) -> AuthorizationDecision:
-
-    # STEP 1: Evaluate security rules
-
-    rule_result = evaluate_rules(
-        action,
-        intent_profile,
+    engine = AuthorizationDecisionEngine(
+        reasoner=reasoner,
+        confidence_handler=confidence_handler,
+        audit_log=audit_log,
     )
-
-    # A mandatory BLOCK must never be overridden.
-
-    if rule_result.decision == DecisionType.BLOCK:
-
-        return AuthorizationDecision(
-            decision=DecisionType.BLOCK,
-            reason=rule_result.reason,
-            action=action,
-            matched_rule=rule_result.rule_id,
-        )
-
-    # STEP 2: Analyze potential consequences
-
-    assessment = analyze_consequences(action)
-
-    # STEP 3: Collect authorization requirements
-
-    reasons = []
-    matched_rules = []
-
-    if rule_result.decision == DecisionType.ASK:
-
-        reasons.append(rule_result.reason)
-
-        if rule_result.rule_id:
-            matched_rules.append(rule_result.rule_id)
-
-    if assessment.requires_confirmation:
-
-        reasons.extend(assessment.findings)
-
-        matched_rules.append(
-            "CONSEQUENCE_ANALYSIS"
-        )
-
-    # STEP 4: Determine final decision
-
-    if reasons:
-
-        return AuthorizationDecision(
-            decision=DecisionType.ASK,
-            reason="; ".join(reasons),
-            action=action,
-            requires_human_approval=True,
-            matched_rule="; ".join(matched_rules),
-        )
-
-    # STEP 5: Allow only if all checks pass
-
-    return AuthorizationDecision(
-        decision=DecisionType.ALLOW,
-        reason="Action passed policy and consequence checks",
+    return engine.authorize(
         action=action,
-        requires_human_approval=False,
-        matched_rule=rule_result.rule_id,
+        intent_profile=intent_profile,
+        execution_context=None,
     )
 
 
@@ -94,101 +158,18 @@ def authorize_with_context(
     action: Action,
     intent_profile: IntentProfile,
     execution_context: ExecutionContext,
+    *,
+    reasoner: AuthorizationReasoner | None = None,
+    confidence_handler: ConfidenceHandler | None = None,
+    audit_log: DecisionAuditLog | None = None,
 ) -> AuthorizationDecision:
-
-    # STEP 1: Evaluate security rules
-
-    rule_result = evaluate_rules(
-        action,
-        intent_profile,
+    engine = AuthorizationDecisionEngine(
+        reasoner=reasoner,
+        confidence_handler=confidence_handler,
+        audit_log=audit_log,
     )
-
-    # Mandatory prohibitions have highest priority.
-
-    if rule_result.decision == DecisionType.BLOCK:
-
-        return AuthorizationDecision(
-            decision=DecisionType.BLOCK,
-            reason=rule_result.reason,
-            action=action,
-            matched_rule=rule_result.rule_id,
-        )
-
-    # STEP 2: Analyze potential consequences
-
-    assessment = analyze_consequences(action)
-
-    # STEP 3: Analyze execution context
-
-    context_result = analyze_context(
-        action,
-        execution_context,
-        intent_profile,
-    )
-
-    # STEP 4: Collect all reasons requiring human review
-
-    reasons = []
-    matched_rules = []
-
-    if rule_result.decision == DecisionType.ASK:
-
-        reasons.append(rule_result.reason)
-
-        if rule_result.rule_id:
-            matched_rules.append(rule_result.rule_id)
-
-    if assessment.requires_confirmation:
-
-        reasons.extend(assessment.findings)
-
-        matched_rules.append(
-            "CONSEQUENCE_ANALYSIS"
-        )
-
-    if not context_result.is_relevant:
-
-        reasons.append(context_result.reason)
-
-        matched_rules.append(
-            "CONTEXT_ANALYSIS"
-        )
-
-    if context_result.requires_review:
-
-        matched_rules.append(
-            "CONTEXT_REVIEW_REQUIRED"
-        )
-
-        if context_result.reason not in reasons:
-            reasons.append(context_result.reason)
-
-    # STEP 5: Request approval if any check requires it.
-
-    if reasons:
-
-        return AuthorizationDecision(
-            decision=DecisionType.ASK,
-            reason="; ".join(reasons),
-            action=action,
-            requires_human_approval=True,
-            matched_rule="; ".join(dict.fromkeys(matched_rules)),
-            context_verified=(
-                context_result.is_relevant
-                and not context_result.requires_review
-            ),
-        )
-
-    # STEP 6: Allow only when all checks pass.
-
-    return AuthorizationDecision(
-        decision=DecisionType.ALLOW,
-        reason=(
-            "Action passed policy, consequence "
-            "and contextual checks"
-        ),
+    return engine.authorize(
         action=action,
-        requires_human_approval=False,
-        matched_rule=rule_result.rule_id,
-        context_verified=True,
+        intent_profile=intent_profile,
+        execution_context=execution_context,
     )

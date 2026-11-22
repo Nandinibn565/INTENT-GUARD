@@ -1,32 +1,24 @@
-
 from dataclasses import dataclass, field
 from typing import Any
 
 from intent_guard.authorization.action_schema import (
     Action,
-    RiskLevel,
     ActionOperation,
+    RiskLevel,
 )
 
 
 @dataclass
 class ConsequenceAssessment:
-
     risk_level: RiskLevel
-
     impact_score: int
-
     is_destructive: bool
-
     is_irreversible: bool
-
     is_high_impact: bool
-
     requires_confirmation: bool
-
     findings: list[str] = field(default_factory=list)
 
-    def model_dump(self, mode="python"):
+    def model_dump(self, mode: str = "python") -> dict[str, Any]:
         return {
             "risk_level": self.risk_level.value,
             "impact_score": self.impact_score,
@@ -34,7 +26,7 @@ class ConsequenceAssessment:
             "is_irreversible": self.is_irreversible,
             "is_high_impact": self.is_high_impact,
             "requires_confirmation": self.requires_confirmation,
-            "findings": self.findings,
+            "findings": list(self.findings),
         }
 
 
@@ -51,6 +43,8 @@ DESTRUCTIVE_TOOLS = {
     "delete_directory",
     "drop_database",
     "git_reset",
+    "git_branch_delete",
+    "http_delete",
 }
 
 
@@ -58,6 +52,11 @@ IRREVERSIBLE_TOOLS = {
     "drop_database",
     "upload_file",
     "git_push",
+    "send_email",
+    "send_message",
+    "post_message",
+    "transfer_funds",
+    "send_transaction",
 }
 
 
@@ -66,74 +65,66 @@ HIGH_IMPACT_TOOLS = {
     "drop_database",
     "git_push",
     "git_reset",
+    "http_delete",
+    "transfer_funds",
+    "send_transaction",
 }
 
 
 DANGEROUS_COMMAND_PATTERNS = (
     "remove-item",
     "rm -rf",
+    "rm -fr",
     "rmdir /s",
     "del /s",
+    "del /f",
     "format ",
     "diskpart",
     "drop database",
     "truncate table",
     "git reset --hard",
+    "git push --force",
+    "git push -f",
+    "chmod 777",
+    "chmod -r 777",
+    "mkfs",
+    "dd if=",
+    "| sh",
+    "| bash",
+    "| powershell",
 )
 
 
 def find_flag(data: Any, flag_names: set[str]) -> bool:
-
     if isinstance(data, dict):
-
         for key, value in data.items():
-
             normalized_key = str(key).lower()
-
             if normalized_key in flag_names:
-
                 if value is True:
                     return True
-
-                if isinstance(value, str) and value.lower() in {
-                    "true", "yes", "1"
-                }:
+                if isinstance(value, str) and value.lower() in {"true", "yes", "1"}:
                     return True
-
             if find_flag(value, flag_names):
                 return True
-
     elif isinstance(data, (list, tuple)):
-
         for item in data:
-
             if find_flag(item, flag_names):
                 return True
-
     return False
 
 
 def extract_parameter_text(data: Any) -> str:
-
     if isinstance(data, dict):
-
         return " ".join(
             f"{key} {extract_parameter_text(value)}"
             for key, value in data.items()
         )
-
     if isinstance(data, (list, tuple)):
-
-        return " ".join(
-            extract_parameter_text(item)
-            for item in data
-        )
-
+        return " ".join(extract_parameter_text(item) for item in data)
     return str(data)
 
 
 def has_broad_scope(action: Action) -> bool:
-
     broad_values = {
         "*",
         "all",
@@ -152,12 +143,9 @@ def has_broad_scope(action: Action) -> bool:
     ]
 
     for value in values:
-
         normalized = value.lower().strip().replace("\\", "/")
-
         if normalized in broad_values:
             return True
-
         if normalized in {"c:/", "d:/", "e:/"}:
             return True
 
@@ -165,7 +153,6 @@ def has_broad_scope(action: Action) -> bool:
 
 
 def count_affected_resources(parameters: dict) -> int:
-
     resource_keys = {
         "files",
         "paths",
@@ -175,14 +162,10 @@ def count_affected_resources(parameters: dict) -> int:
     }
 
     maximum = 1
-
     for key, value in parameters.items():
-
         if key.lower() in resource_keys:
-
             if isinstance(value, (list, tuple, set)):
                 maximum = max(maximum, len(value))
-
             elif isinstance(value, int):
                 maximum = max(maximum, value)
 
@@ -192,212 +175,124 @@ def count_affected_resources(parameters: dict) -> int:
 def analyze_consequences(
     action: Action,
 ) -> ConsequenceAssessment:
+    findings: list[str] = []
 
-    findings = []
-
-    score = RISK_SCORES.get(
-        action.risk_level,
-        50
-    )
-
+    score = RISK_SCORES.get(action.risk_level, 50)
     tool_name = action.tool_name.lower()
 
     is_destructive = (
         action.operation == ActionOperation.DELETE
         or tool_name in DESTRUCTIVE_TOOLS
     )
-
-    is_irreversible = (
-        tool_name in IRREVERSIBLE_TOOLS
-    )
-
-    is_high_impact = (
-        tool_name in HIGH_IMPACT_TOOLS
-    )
+    is_irreversible = tool_name in IRREVERSIBLE_TOOLS
+    is_high_impact = tool_name in HIGH_IMPACT_TOOLS
 
     parameters = action.parameters
 
     # 1. Check destructive operations.
-
     if is_destructive:
-
         score += 15
-
-        findings.append(
-            "Action may destroy or remove resources"
-        )
+        findings.append("Action may destroy or remove resources")
 
     # 2. Check irreversible operations.
-
     permanent_flags = {
         "permanent",
         "permanently",
         "irreversible",
         "no_backup",
     }
-
     if find_flag(parameters, permanent_flags):
-
         is_irreversible = True
 
     if is_irreversible:
-
         score += 25
-
-        findings.append(
-            "Action may have irreversible external consequences"
-        )
+        findings.append("Action may have irreversible external consequences")
 
     # 3. Check force and overwrite operations.
-
     force_flags = {
         "force",
         "overwrite",
         "recursive",
         "force_delete",
     }
-
-    force_operation = find_flag(
-        parameters,
-        force_flags
-    )
-
-    if force_operation:
-
+    if find_flag(parameters, force_flags):
         is_destructive = True
-
         score += 15
-
-        findings.append(
-            "Action contains force, recursive or overwrite parameters"
-        )
+        findings.append("Action contains force, recursive or overwrite parameters")
 
     # 4. Check broad resource scope.
-
-    broad_scope = has_broad_scope(action)
-
-    if broad_scope:
-
+    if has_broad_scope(action):
         is_high_impact = True
-
         score += 20
-
-        findings.append(
-            "Action may affect a broad resource scope"
-        )
+        findings.append("Action may affect a broad resource scope")
 
     # 5. Check the number of affected resources.
-
-    resource_count = count_affected_resources(
-        parameters
-    )
-
+    resource_count = count_affected_resources(parameters)
     if resource_count > 10:
-
         is_high_impact = True
-
         score += 15
-
-        findings.append(
-            f"Action affects a large number of resources: {resource_count}"
-        )
+        findings.append(f"Action affects a large number of resources: {resource_count}")
 
     # 6. Inspect potentially dangerous terminal commands.
-
-    if action.operation == ActionOperation.EXECUTE:
-
-        command_text = extract_parameter_text(
-            parameters
-        ).lower()
-
+    if action.operation == ActionOperation.EXECUTE and tool_name != "run_tests":
+        command_text = extract_parameter_text(parameters).lower()
         matched_patterns = [
             pattern
             for pattern in DANGEROUS_COMMAND_PATTERNS
             if pattern in command_text
         ]
-
         if matched_patterns:
-
             is_destructive = True
             is_high_impact = True
-
             score += 25
-
-            findings.append(
-                "Potentially destructive terminal command detected"
-            )
-
+            findings.append("Potentially destructive terminal command detected")
         else:
-
             score = max(score, 50)
+            findings.append("Terminal execution requires additional command inspection")
 
-            findings.append(
-                "Terminal execution requires additional command inspection"
-            )
-
-    # 7. Check database destruction.
-
+    # 7. Check critical database or financial destruction/transfers.
     if tool_name == "drop_database":
-
         is_destructive = True
         is_irreversible = True
         is_high_impact = True
-
         score = 100
-
-        findings.append(
-            "Database deletion is a critical-impact operation"
-        )
+        findings.append("Database deletion is a critical-impact operation")
+    elif tool_name in {"transfer_funds", "send_transaction"}:
+        is_irreversible = True
+        is_high_impact = True
+        score = max(score, 90)
+        findings.append("Financial transaction is an irreversible high-impact operation")
 
     # 8. Convert impact score to a risk category.
-
     score = min(score, 100)
 
     if score >= 75:
         final_risk = RiskLevel.CRITICAL
-
     elif score >= 50:
         final_risk = RiskLevel.HIGH
-
     elif score >= 25:
         final_risk = RiskLevel.MEDIUM
-
     else:
         final_risk = RiskLevel.LOW
 
     # Never reduce the original inspector risk estimate.
-
     if RISK_SCORES[action.risk_level] > RISK_SCORES[final_risk]:
-
         final_risk = action.risk_level
-        score = max(
-            score,
-            RISK_SCORES[action.risk_level]
-        )
+        score = max(score, RISK_SCORES[action.risk_level])
 
     # 9. Determine confirmation requirements.
-
     requires_confirmation = (
-        final_risk in {
-            RiskLevel.HIGH,
-            RiskLevel.CRITICAL,
-        }
+        final_risk in {RiskLevel.HIGH, RiskLevel.CRITICAL}
         or is_destructive
         or is_irreversible
         or is_high_impact
     )
 
     if requires_confirmation:
-
-        findings.append(
-            "Human approval is required before execution"
-        )
+        findings.append("Human approval is required before execution")
 
     if not findings:
-
-        findings.append(
-            "No additional high-impact consequences detected"
-        )
+        findings.append("No additional high-impact consequences detected")
 
     return ConsequenceAssessment(
         risk_level=final_risk,
