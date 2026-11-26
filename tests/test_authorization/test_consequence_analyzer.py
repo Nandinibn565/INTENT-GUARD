@@ -1,3 +1,6 @@
+# Unit tests verifying destructive, irreversible, broad-scope, and high-impact consequence scoring.
+# Works by passing inspected Actions into analyze_consequences and asserting risk levels, flags, and confirmation requirements.
+# Related to: tests src/intent_guard/authorization/consequence_analyzer.py using action_inspector.py and action_schema.py.
 
 from intent_guard.authorization.action_inspector import (
     inspect_action,

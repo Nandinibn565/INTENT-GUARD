@@ -1,3 +1,7 @@
+# Consequence and impact analyzer that evaluates destructive, irreversible, broad-scope, and high-impact operations.
+# Works by scoring tool types, force/permanent flags, affected resource counts, and dangerous shell commands to produce a ConsequenceAssessment.
+# Related to: inspects Action models from action_schema.py; invoked by hybrid_engine.py alongside rule_engine.py to enforce human confirmation on high-impact actions.
+
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -124,9 +128,21 @@ def extract_parameter_text(data: Any) -> str:
     return str(data)
 
 
+def _iter_parameter_values(data: Any):
+    if isinstance(data, dict):
+        for value in data.values():
+            yield from _iter_parameter_values(value)
+    elif isinstance(data, (list, tuple, set)):
+        for item in data:
+            yield from _iter_parameter_values(item)
+    else:
+        yield str(data)
+
+
 def has_broad_scope(action: Action) -> bool:
     broad_values = {
         "*",
+        "**",
         "all",
         "all_files",
         ".",
@@ -137,16 +153,18 @@ def has_broad_scope(action: Action) -> bool:
         "entire_repository",
     }
 
-    values = [
+    candidates = [
         action.target or "",
-        extract_parameter_text(action.parameters),
+        *_iter_parameter_values(action.parameters),
     ]
 
-    for value in values:
+    for value in candidates:
         normalized = value.lower().strip().replace("\\", "/")
         if normalized in broad_values:
             return True
         if normalized in {"c:/", "d:/", "e:/"}:
+            return True
+        if "*" in normalized and (normalized.endswith("/*") or normalized.endswith("*") and "/" in normalized):
             return True
 
     return False

@@ -1,3 +1,7 @@
+# End-to-end integration tests for the complete Person 2 authorization pipeline (rules, consequences, context, hybrid reasoning, confidence escalation, explanation).
+# Works by invoking authorize_action, authorize_with_context, and AuthorizationDecisionEngine on benign, restricted, prompt-injected, and uncertain scenarios.
+# Related to: tests src/intent_guard/authorization/decision_engine.py orchestrating all modules in intent_guard.authorization.
+
 import json
 
 from intent_guard.authorization.action_inspector import (

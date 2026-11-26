@@ -1,3 +1,7 @@
+# Main authorization orchestrator exposing AuthorizationDecisionEngine, authorize_action, and authorize_with_context.
+# Works by running the full pipeline in order: HybridDecisionEngine -> ConfidenceHandler -> DecisionExplainer -> optional DecisionAuditLog, returning a complete AuthorizationDecision.
+# Related to: ties together action_schema.py, context_analyzer.py, hybrid_engine.py, confidence_handler.py, and decision_explainer.py; re-exported via __init__.py.
+
 from intent_guard.authorization.action_schema import (
     Action,
     AuthorizationDecision,

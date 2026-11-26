@@ -1,3 +1,7 @@
+# Explainable authorization and audit logging module recording why each action was ALLOWED, QUESTIONED (ASK), or BLOCKED.
+# Works by assembling a structured DecisionExplanation (summary, stage-by-stage evidence_chain, policy refs, risk/confidence summaries, recommendations) and storing JSONL-exportable audit logs.
+# Related to: consumes outputs from action_schema.py, hybrid_engine.py, and confidence_handler.py; invoked by decision_engine.py to attach explanations and log every decision.
+
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -278,6 +282,14 @@ class DecisionExplainer:
 
         primary_reason = detailed_reasons[0] if detailed_reasons else "Security policy review triggered"
         if final_decision == DecisionType.BLOCK:
+            if not hybrid_result.deterministic_override:
+                if hybrid_result.context_analysis is not None and hybrid_result.context_analysis.intent_class in {
+                    IntentClass.MALICIOUS.value,
+                    IntentClass.ABUSIVE.value,
+                }:
+                    primary_reason = hybrid_result.context_analysis.reason
+                elif hybrid_result.model_assessment is not None:
+                    primary_reason = hybrid_result.model_assessment.reasoning
             source = (
                 f"mandatory policy rule {hybrid_result.rule_id}"
                 if hybrid_result.deterministic_override
@@ -387,6 +399,14 @@ class DecisionAuditLog:
     def record(self, decision: AuthorizationDecision) -> dict[str, Any]:
         entry = self._explainer.to_audit_record(decision)
         self._records.append(entry)
+        return entry
+
+    def replace_last(self, decision: AuthorizationDecision) -> dict[str, Any]:
+        entry = self._explainer.to_audit_record(decision)
+        if self._records:
+            self._records[-1] = entry
+        else:
+            self._records.append(entry)
         return entry
 
     def get_records(self) -> list[dict[str, Any]]:

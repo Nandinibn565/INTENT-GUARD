@@ -1,3 +1,7 @@
+# Confidence-based escalation module that converts unreliable ALLOW or model-only BLOCK decisions into ASK.
+# Works by aggregating rule, consequence, context, and model confidence scores with penalties for disagreement, fallbacks, or missing context while keeping mandatory deterministic BLOCKs at 1.0.
+# Related to: evaluates HybridDecisionResult from hybrid_engine.py using Action/DecisionType from action_schema.py; called by decision_engine.py and recorded by decision_explainer.py.
+
 from pydantic import BaseModel, Field
 
 from intent_guard.authorization.action_schema import (
@@ -6,6 +10,7 @@ from intent_guard.authorization.action_schema import (
     DecisionType,
     IntentClass,
 )
+from intent_guard.authorization.context_analyzer import TARGETLESS_ALLOWED_TOOLS
 from intent_guard.authorization.hybrid_engine import HybridDecisionResult
 
 
@@ -202,11 +207,16 @@ class ConfidenceHandler:
             score -= 0.25
             uncertainty_factors.append("Unknown tool category reduces authorization certainty")
 
-        if action.target is None and action.category in {
-            ActionCategory.FILE,
-            ActionCategory.NETWORK,
-            ActionCategory.DATABASE,
-        }:
+        if (
+            action.target is None
+            and action.tool_name not in TARGETLESS_ALLOWED_TOOLS
+            and action.category
+            in {
+                ActionCategory.FILE,
+                ActionCategory.NETWORK,
+                ActionCategory.DATABASE,
+            }
+        ):
             score -= 0.15
             uncertainty_factors.append("Missing action target reduces authorization certainty")
 

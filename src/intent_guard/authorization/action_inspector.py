@@ -1,3 +1,7 @@
+# Action inspection module that converts raw tool calls (tool_name + arguments) into structured Action objects.
+# Works by classifying tool categories/operations, assigning base risk, extracting targets/domains, and inferring potential consequences.
+# Related to: builds Action objects defined in action_schema.py; its output feeds into rule_engine.py, consequence_analyzer.py, context_analyzer.py, and decision_engine.py.
+
 import re
 from urllib.parse import urlparse
 

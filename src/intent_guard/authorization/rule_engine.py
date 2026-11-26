@@ -1,3 +1,7 @@
+# Deterministic policy and boundary rule evaluator enforcing Organizational > Role > Developer precedence.
+# Works by checking non-overridable prohibitions (tools, operations, restricted paths/traversal, domains, sensitive data), permitted scopes, and confirmation rules.
+# Related to: uses schemas from action_schema.py; shares path normalization helpers with context_analyzer.py; called first by hybrid_engine.py so hard BLOCKs are never bypassed.
+
 import posixpath
 from dataclasses import dataclass, field
 from typing import Any

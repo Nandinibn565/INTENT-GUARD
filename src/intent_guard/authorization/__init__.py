@@ -1,3 +1,7 @@
+# Package entry point for Person 2's Authorization & Security Engine.
+# Works by re-exporting all schemas, analyzers, engines, confidence escalation, explanation utilities, runtime tool interception, and integration adapters.
+# Related to: all modules in intent_guard.authorization (provides the unified public API for external callers).
+
 from .action_inspector import inspect_action
 from .action_schema import (
     Action,
@@ -48,9 +52,26 @@ from .hybrid_engine import (
     LLMModelReasoner,
     ModelAssessment,
 )
+from .integration import (
+    ACTION_IDENTIFIER_MAP,
+    CompiledPolicyMetadata,
+    IntegratedAuthorizationEngine,
+    adapt_agent_context,
+    adapt_agent_proposal,
+    adapt_compiled_policy,
+    to_authorized_action_payload,
+)
 from .rule_engine import (
     RuleResult,
     evaluate_rules,
+)
+from .tool_interceptor import (
+    HumanApprovalRequiredError,
+    InterceptionResult,
+    InterceptionStatus,
+    ToolAuthorizationBlockedError,
+    ToolInterceptor,
+    intercept_tool_call,
 )
 
 __all__ = [
@@ -92,4 +113,26 @@ __all__ = [
     "AuthorizationDecisionEngine",
     "authorize_action",
     "authorize_with_context",
+    "ToolAuthorizationBlockedError",
+    "HumanApprovalRequiredError",
+    "InterceptionStatus",
+    "InterceptionResult",
+    "ToolInterceptor",
+    "intercept_tool_call",
+    "ACTION_IDENTIFIER_MAP",
+    "CompiledPolicyMetadata",
+    "adapt_compiled_policy",
+    "adapt_agent_proposal",
+    "adapt_agent_context",
+    "to_authorized_action_payload",
+    "IntegratedAuthorizationEngine",
+    "run_runtime_authorization_demo",
 ]
+
+
+def __getattr__(name: str):
+    if name == "run_runtime_authorization_demo":
+        from .demo import run_runtime_authorization_demo
+
+        return run_runtime_authorization_demo
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

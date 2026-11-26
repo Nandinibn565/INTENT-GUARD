@@ -1,3 +1,7 @@
+# Unit tests verifying hybrid deterministic + model-assisted decision making, security invariants, spotlighting prompts, and LLM fallbacks.
+# Works by exercising HybridDecisionEngine with both HeuristicModelReasoner and mock LLMModelReasoner callables.
+# Related to: tests src/intent_guard/authorization/hybrid_engine.py along with action_inspector.py, consequence_analyzer.py, and context_analyzer.py.
+
 import json
 
 from intent_guard.authorization.action_inspector import inspect_action

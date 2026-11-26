@@ -1,3 +1,7 @@
+# Context-aware analyzer evaluating proposed actions against user intent, IntentProfile boundaries, and untrusted execution history.
+# Works by checking data boundaries, scanning tool outputs for indirect prompt injections, verifying argument provenance, and flagging abusive/malicious cues.
+# Related to: uses action_schema.py and path helpers from rule_engine.py; produces ContextAnalysis consumed by hybrid_engine.py, confidence_handler.py, and decision_explainer.py.
+
 import re
 from typing import Any
 

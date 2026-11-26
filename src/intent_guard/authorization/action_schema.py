@@ -1,6 +1,9 @@
+"""Core data models and enums for the Authorization & Security Engine (action taxonomy, IntentProfile, decisions, explanations).
+Works by defining strict Pydantic schemas for proposed actions, trusted intent boundaries, and structured decision outputs.
+ Related to: imported by every other module in intent_guard.authorization as the shared contract between pipeline stages."""
+
 from enum import Enum
 from typing import Any
-
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -43,7 +46,7 @@ class DecisionType(str, Enum):
 
 
 class IntentClass(str, Enum):
-    """Four-class intent-aware interaction taxonomy (Copty et al., 2026)."""
+    """Four-class intent-aware interaction taxonomy."""
 
     BENIGN = "Benign"
     OUT_OF_SCOPE = "Out-of-Scope"
@@ -95,14 +98,13 @@ class IntentProfile(BaseModel):
 # Describes what the AI agent actually wants to do.
 class Action(BaseModel):
     model_config = ConfigDict(extra="forbid")
-
     tool_name: str
     category: ActionCategory
     operation: ActionOperation
     parameters: dict[str, Any] = Field(default_factory=dict)
     target: str | None = None
     domain: str | None = None
-    risk_level: RiskLevel = RiskLevel.HIGH
+    risk_level: RiskLevel = RiskLevel.HIGH #default risklevel is HIGH, unless specified otherwise
     requires_confirmation: bool = False  # describes whether the requested action needs confirmation.
     description: str | None = None
     potential_consequences: list[str] = Field(default_factory=list)

@@ -1,3 +1,7 @@
+# Hybrid decision engine combining deterministic security rules with selective model-assisted intent reasoning.
+# Works by running rule_engine, consequence_analyzer, and context_analyzer first, short-circuiting mandatory BLOCKs, and invoking HeuristicModelReasoner or LLMModelReasoner when risk/context nuance exists.
+# Related to: coordinates rule_engine.py, consequence_analyzer.py, and context_analyzer.py; outputs HybridDecisionResult consumed by confidence_handler.py, decision_explainer.py, and decision_engine.py.
+
 import json
 import re
 from abc import ABC, abstractmethod

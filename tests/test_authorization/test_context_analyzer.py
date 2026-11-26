@@ -1,3 +1,7 @@
+# Unit tests verifying contextual boundary checks, indirect prompt-injection detection, argument provenance, and intent classification.
+# Works by pairing inspected Actions with ExecutionContext and IntentProfile inputs and checking analyze_context outputs.
+# Related to: tests src/intent_guard/authorization/context_analyzer.py using action_inspector.py and action_schema.py.
+
 from intent_guard.authorization.action_inspector import (
     inspect_action,
 )

@@ -1,3 +1,7 @@
+# Unit tests verifying deterministic policy rule evaluation and O > R > D boundary enforcement.
+# Works by building inspected Actions and checking evaluate_rules against prohibited tools, paths, traversal, domains, sensitive data, and confirmation rules.
+# Related to: tests src/intent_guard/authorization/rule_engine.py using action_inspector.py and action_schema.py.
+
 from intent_guard.authorization.action_inspector import (
     inspect_action,
 )

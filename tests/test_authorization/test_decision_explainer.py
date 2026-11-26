@@ -1,3 +1,7 @@
+# Unit tests verifying structured DecisionExplanation generation, human-readable formatting, and DecisionAuditLog export.
+# Works by running ALLOW, ASK, and BLOCK flows through AuthorizationDecisionEngine and validating evidence chains, filters, stats, and JSONL output.
+# Related to: tests src/intent_guard/authorization/decision_explainer.py via decision_engine.py, action_inspector.py, and context_analyzer.py.
+
 import json
 
 from intent_guard.authorization.action_inspector import inspect_action

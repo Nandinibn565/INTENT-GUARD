@@ -1,3 +1,7 @@
+# Unit tests verifying tool classification, risk assignment, target/domain extraction, and consequence inference.
+# Works by calling inspect_action with file, network, email, shell, and unknown tools and checking Action fields.
+# Related to: tests src/intent_guard/authorization/action_inspector.py and schemas in action_schema.py.
+
 from intent_guard.authorization.action_inspector import (
     inspect_action,
 )

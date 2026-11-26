@@ -1,3 +1,7 @@
+# Unit tests verifying confidence scoring and uncertainty-based escalation to ASK.
+# Works by feeding HybridDecisionResult cases (mandatory blocks, high/low confidence allows, corroborated vs uncertain model blocks) into ConfidenceHandler.
+# Related to: tests src/intent_guard/authorization/confidence_handler.py using hybrid_engine.py, action_inspector.py, and action_schema.py.
+
 import json
 
 from intent_guard.authorization.action_inspector import inspect_action
