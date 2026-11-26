@@ -9,6 +9,10 @@ from intent.llm_intent_parser import IntentProfile, parse_intent
 from intent.constraint_extractor import extract_constraints
 
 
+from intent.ambiguity_detector import detect_ambiguities
+
+
+
 
 # Actions currently recognized by INTENT-GUARD
 KNOWN_ACTIONS = {
@@ -42,6 +46,10 @@ def generate_policy(user_instruction, intent_profile):
 
     # Step 3: Extract constraints from the instruction
     constraints = extract_constraints(user_instruction)
+    
+    # Detect rule-based ambiguities
+    rule_ambiguities = detect_ambiguities(user_instruction)
+
 
     # Step 4: Get permissions from the Intent Profile
     permissions = list(
@@ -100,9 +108,19 @@ def generate_policy(user_instruction, intent_profile):
         confirmation_required
     )
 
-    policy["ambiguities"] = list(
-        intent_profile.ambiguities
+    
+    # Combine Gemini and rule-based ambiguities
+    all_ambiguities = (
+        list(intent_profile.ambiguities)
+        + rule_ambiguities
     )
+
+    # Remove duplicate ambiguity messages
+    policy["ambiguities"] = list(
+        dict.fromkeys(all_ambiguities)
+    )
+
+    
 
     return policy
 
