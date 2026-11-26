@@ -64,6 +64,42 @@ class TestTrajectoryTracker(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.tracker.record_event("task_received", "")
 
+    def test_get_trajectory_returns_deep_copy(self):
+        self.tracker.record_event(
+            "action_proposed",
+            {"parameters": {"path": "safe.txt"}},
+        )
+
+        trajectory = self.tracker.get_trajectory()
+        trajectory[0]["details"]["parameters"]["path"] = "changed.txt"
+
+        stored = self.tracker.get_trajectory()
+        self.assertEqual(
+            stored[0]["details"]["parameters"]["path"],
+            "safe.txt",
+        )
+
+    def test_record_event_returns_deep_copy(self):
+        event = self.tracker.record_event(
+            "action_proposed",
+            {"parameters": {"path": "safe.txt"}},
+        )
+
+        event["details"]["parameters"]["path"] = "changed.txt"
+
+        stored = self.tracker.get_trajectory()
+        self.assertEqual(
+            stored[0]["details"]["parameters"]["path"],
+            "safe.txt",
+        )
+
+    def test_event_ids_do_not_repeat_after_clear(self):
+        first = self.tracker.record_event("task_received", "First task")
+        self.tracker.clear_trajectory()
+        second = self.tracker.record_event("task_received", "Second task")
+
+        self.assertGreater(second["event_id"], first["event_id"])
+
 
 if __name__ == "__main__":
     unittest.main()
