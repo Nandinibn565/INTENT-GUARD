@@ -12,6 +12,10 @@ from intent.constraint_extractor import extract_constraints
 from intent.ambiguity_detector import detect_ambiguities
 
 
+from intent.permission_evidence import extract_permission_evidence
+
+
+
 
 
 # Actions currently recognized by INTENT-GUARD
@@ -125,6 +129,38 @@ def generate_policy(user_instruction, intent_profile):
     return policy
 
     
+def verify_permission_claims(user_instruction, intent_profile):
+    """
+    Check whether Gemini's claimed explicit permissions
+    have matching evidence in the original instruction.
+
+    Matching phrases are candidate evidence, not
+    proof that execution is authorized.
+    """
+
+    # Step 1: Extract candidate permission evidence
+    evidence = extract_permission_evidence(user_instruction)
+
+    # Step 2: Read Gemini's claimed permissions
+    claimed_permissions = set(
+        intent_profile.explicit_permissions
+    )
+
+    # Step 3: Identify claims without matching evidence
+    unsupported_permissions = (
+        claimed_permissions - set(evidence.keys())
+    )
+
+    # Step 4: Reject unsupported permission claims
+    if unsupported_permissions:
+        raise ValueError(
+            "Unverified explicit permissions: "
+            + ", ".join(sorted(unsupported_permissions))
+        )
+
+    # Step 5: Return the available evidence
+    return evidence
+
 
 
 
@@ -132,32 +168,41 @@ def generate_policy(user_instruction, intent_profile):
  
 
 
+
 def generate_policy_from_instruction(user_instruction, client=None):
     """
     Convert a natural-language instruction into
-    a structured authorization policy.
+    a structured policy with permission verification.
     """
 
-    # Reject invalid input before calling Gemini
+    # Step 1: Validate input before calling Gemini
     if not isinstance(user_instruction, str):
         raise ValueError("User instruction must be text")
 
     if not user_instruction.strip():
         raise ValueError("User instruction cannot be empty")
 
-    # Extract the intent profile using Gemini
+    # Step 2: Extract the Intent Profile using Gemini
     intent_profile = parse_intent(
         user_instruction,
         client=client
     )
 
-    # Generate a validated policy
+    # Step 3: Verify Gemini's permission claims
+    verify_permission_claims(
+        user_instruction,
+        intent_profile
+    )
+
+    # Step 4: Generate the final structured policy
     final_policy = generate_policy(
         user_instruction,
         intent_profile
     )
 
+    # Step 5: Return the policy
     return final_policy
+
 
 
 
