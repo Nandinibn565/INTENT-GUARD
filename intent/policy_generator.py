@@ -15,6 +15,10 @@ from intent.ambiguity_detector import detect_ambiguities
 from intent.permission_evidence import extract_permission_evidence
 
 
+from intent.policy_review import review_policy
+
+
+
 
 
 
@@ -204,6 +208,35 @@ def generate_policy_from_instruction(user_instruction, client=None):
     return final_policy
 
 
+
+def generate_policy_with_review(user_instruction, client=None):
+    """
+    Generate an authorization policy and
+    its corresponding policy review report.
+
+    Returns a dictionary containing:
+        - policy
+        - review
+    """
+
+    # Step 1: Generate the policy using
+    # the existing verified generation workflow
+    policy = generate_policy_from_instruction(
+        user_instruction,
+        client=client
+    )
+
+    # Step 2: Review the generated policy
+    review_report = review_policy(policy)
+
+    # Step 3: Combine both results
+    result = {
+        "policy": policy,
+        "review": review_report
+    }
+
+    # Step 4: Return the combined result
+    return result
 
 
 
