@@ -14,8 +14,9 @@ from intent.ambiguity_detector import detect_ambiguities
 
 from intent.permission_evidence import extract_permission_evidence
 
-
 from intent.policy_review import review_policy
+
+from intent.policy_audit import build_policy_audit
 
 
 
@@ -238,6 +239,50 @@ def generate_policy_with_review(user_instruction, client=None):
     # Step 4: Return the combined result
     return result
 
+
+
+def generate_policy_with_review_and_audit(
+    user_instruction,
+    client=None
+   ):
+    """
+    Generate an authorization policy,
+    policy review report, and evidence audit.
+
+    Returns:
+        {
+            "policy": ...,
+            "review": ...,
+            "audit": ...
+        }
+
+    This function does not authorize execution.
+    """
+
+    # Step 1: Generate the policy and review
+    result = generate_policy_with_review(
+        user_instruction,
+        client=client
+    )
+
+    # Step 2: Extract the generated policy
+    policy = result["policy"]
+
+    # Step 3: Extract the review report
+    review = result["review"]
+
+    # Step 4: Build the permission evidence audit
+    audit = build_policy_audit(policy)
+
+    # Step 5: Combine all three outputs
+    final_result = {
+        "policy": policy,
+        "review": review,
+        "audit": audit
+    }
+
+    # Step 6: Return the combined result
+    return final_result
 
 
 
