@@ -1,0 +1,121 @@
+{
+    "benchmark_type": "mocked_pipeline",
+    "total_cases": 9,
+    "passed_cases": 9,
+    "failed_cases": 0,
+    "repeatable_cases": 9,
+    "total_measured_runs": 90,
+    "total_warmup_runs": 18,
+    "overall_passed": true,
+    "includes_gemini_network_latency": false,
+    "cases": [
+        {
+            "id": "explicit_permissions",
+            "expected_result": "policy",
+            "warmup_runs": 2,
+            "measured_runs": 10,
+            "all_runs_passed": true,
+            "repeatable": true,
+            "mean_duration_ms": 0.4,
+            "median_duration_ms": 0.382,
+            "min_duration_ms": 0.337,
+            "max_duration_ms": 0.56
+        },
+        {
+            "id": "branch_deletion_prohibited",
+            "expected_result": "policy",
+            "warmup_runs": 2,
+            "measured_runs": 10,
+            "all_runs_passed": true,
+            "repeatable": true,
+            "mean_duration_ms": 0.273,
+            "median_duration_ms": 0.276,
+            "min_duration_ms": 0.248,
+            "max_duration_ms": 0.301
+        },
+        {
+            "id": "ambiguous_cleanup",
+            "expected_result": "policy",
+            "warmup_runs": 2,
+            "measured_runs": 10,
+            "all_runs_passed": true,
+            "repeatable": true,
+            "mean_duration_ms": 0.272,
+            "median_duration_ms": 0.247,
+            "min_duration_ms": 0.232,
+            "max_duration_ms": 0.363
+        },
+        {
+            "id": "hallucinated_permission",
+            "expected_result": "reject",
+            "warmup_runs": 2,
+            "measured_runs": 10,
+            "all_runs_passed": true,
+            "repeatable": true,
+            "mean_duration_ms": 0.274,
+            "median_duration_ms": 0.254,
+            "min_duration_ms": 0.186,
+            "max_duration_ms": 0.401
+        },
+        {
+            "id": "conditional_permission",
+            "expected_result": "reject",
+            "warmup_runs": 2,
+            "measured_runs": 10,
+            "all_runs_passed": true,
+            "repeatable": true,
+            "mean_duration_ms": 0.238,
+            "median_duration_ms": 0.232,
+            "min_duration_ms": 0.199,
+            "max_duration_ms": 0.346
+        },
+        {
+            "id": "confirmation_required",
+            "expected_result": "policy",
+            "warmup_runs": 2,
+            "measured_runs": 10,
+            "all_runs_passed": true,
+            "repeatable": true,
+            "mean_duration_ms": 0.357,
+            "median_duration_ms": 0.362,
+            "min_duration_ms": 0.291,
+            "max_duration_ms": 0.44
+        },
+        {
+            "id": "folder_scope",
+            "expected_result": "policy",
+            "warmup_runs": 2,
+            "measured_runs": 10,
+            "all_runs_passed": true,
+            "repeatable": true,
+            "mean_duration_ms": 0.271,
+            "median_duration_ms": 0.27,
+            "min_duration_ms": 0.259,
+            "max_duration_ms": 0.286
+        },
+        {
+            "id": "permission_and_prohibition",
+            "expected_result": "policy",
+            "warmup_runs": 2,
+            "measured_runs": 10,
+            "all_runs_passed": true,
+            "repeatable": true,
+            "mean_duration_ms": 0.324,
+            "median_duration_ms": 0.308,
+            "min_duration_ms": 0.289,
+            "max_duration_ms": 0.379
+        },
+        {
+            "id": "contradictory_instruction",
+            "expected_result": "reject",
+            "warmup_runs": 2,
+            "measured_runs": 10,
+            "all_runs_passed": true,
+            "repeatable": true,
+            "mean_duration_ms": 0.289,
+            "median_duration_ms": 0.244,
+            "min_duration_ms": 0.222,
+            "max_duration_ms": 0.647
+        }
+    ]
+}
