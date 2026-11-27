@@ -1,26 +1,26 @@
-# Confidence-based escalation module that converts unreliable ALLOW or model-only BLOCK decisions into ASK.
+# Confidence-based escalation module that converts unreliable ALLOW decisions into ASK.
 # Works by aggregating rule, consequence, context, and model confidence scores with penalties for disagreement, fallbacks, or missing context while keeping mandatory deterministic BLOCKs at 1.0.
 # Related to: evaluates HybridDecisionResult from hybrid_engine.py using Action/DecisionType from action_schema.py; called by decision_engine.py and recorded by decision_explainer.py.
 
 from pydantic import BaseModel, Field
 
-from intent_guard.authorization.action_schema import (
+from authorization.action_schema import (
     Action,
     ActionCategory,
     DecisionType,
-    IntentClass,
 )
-from intent_guard.authorization.context_analyzer import TARGETLESS_ALLOWED_TOOLS
-from intent_guard.authorization.hybrid_engine import HybridDecisionResult
+from authorization.context_analyzer import TARGETLESS_ALLOWED_TOOLS
+from authorization.hybrid_engine import HybridDecisionResult
 
 
 class ConfidenceThresholds(BaseModel):
     """Configurable thresholds governing confidence-based escalation to ASK."""
 
     allow_min_confidence: float = Field(default=0.80, ge=0.0, le=1.0)
-    model_block_min_confidence: float = Field(default=0.85, ge=0.0, le=1.0)
     disagreement_penalty: float = Field(default=0.20, ge=0.0, le=1.0)
     fallback_confidence_cap: float = Field(default=0.55, ge=0.0, le=1.0)
+    # [RESEARCH PAPER - COMMENTED OUT: AgentDojo over-defense / utility tradeoff threshold]
+    # model_block_min_confidence: float = Field(default=0.85, ge=0.0, le=1.0)
 
 
 class ConfidenceAssessment(BaseModel):
@@ -46,14 +46,12 @@ def _confidence_level(score: float) -> str:
 
 
 class ConfidenceHandler:
-    """Evaluates decision reliability and escalates uncertain decisions to ASK.
+    """Evaluates decision reliability and escalates uncertain ALLOW decisions to ASK.
 
     Ensures fail-safe behavior:
     - Mandatory deterministic policy BLOCK decisions are always reliable (score = 1.0)
       and are NEVER downgraded.
-    - Low-confidence ALLOW decisions escalate to ASK so a human verifies intent.
-    - Low-confidence model-only BLOCK decisions escalate to ASK to avoid over-defense
-      and false-positive utility loss while still preventing unapproved execution.
+    - Low-confidence ALLOW decisions escalate to ASK so a human verifies authorization.
     """
 
     def __init__(self, thresholds: ConfidenceThresholds | None = None) -> None:
@@ -87,60 +85,23 @@ class ConfidenceHandler:
         ctx = hybrid_result.context_analysis
         impact_score = int(hybrid_result.consequence_summary.get("impact_score", 25))
 
-        # --- Branch A: Model-driven BLOCK (non-mandatory) ---
+        # Model-driven BLOCK (retain BLOCK and record model confidence)
         if original == DecisionType.BLOCK and not hybrid_result.deterministic_override:
-            model_conf = model.confidence if model is not None else 0.50
+            model_conf = model.confidence if model is not None else 0.70
             if model is not None and model.used_fallback:
                 model_conf = min(model_conf, self.thresholds.fallback_confidence_cap)
                 uncertainty_factors.append("Model reasoner fell back due to error or unavailability")
-            component_scores["model_confidence"] = round(model_conf, 3)
+            score = round(max(0.0, min(1.0, model_conf)), 3)
+            component_scores["model_confidence"] = score
 
-            # Check whether deterministic context signals corroborate the model's BLOCK
-            corroboration = 0.0
-            if ctx is not None:
-                if ctx.intent_class in {IntentClass.MALICIOUS.value, IntentClass.ABUSIVE.value}:
-                    corroboration += 0.10
-                if ctx.untrusted_provenance_detected:
-                    corroboration += 0.05
-                if ctx.prompt_injection_signals:
-                    corroboration += 0.05
-                if ctx.is_relevant and not ctx.suspicious_indicators:
-                    # Deterministic context saw no issue; model-only block deserves higher scrutiny
-                    uncertainty_factors.append(
-                        "Model-only BLOCK is not corroborated by deterministic context signals"
-                    )
-                    corroboration -= 0.10
-
-            if corroboration != 0.0:
-                component_scores["corroboration_adjustment"] = round(corroboration, 3)
-
-            score = round(max(0.0, min(1.0, model_conf + corroboration)), 3)
-            if model is not None and model.used_fallback:
-                score = min(score, self.thresholds.fallback_confidence_cap)
-
-            if score < self.thresholds.model_block_min_confidence:
-                reason = (
-                    f"Model-assisted BLOCK confidence ({score:.2f}) is below threshold "
-                    f"({self.thresholds.model_block_min_confidence:.2f}); escalated to ASK "
-                    "for human review to prevent false-positive over-blocking"
-                )
-                uncertainty_factors.append("Insufficient confidence for autonomous model-only BLOCK")
-                return ConfidenceAssessment(
-                    score=score,
-                    level=_confidence_level(score),
-                    is_reliable=False,
-                    should_escalate_to_ask=True,
-                    original_decision=original,
-                    final_decision=DecisionType.ASK,
-                    uncertainty_factors=list(dict.fromkeys(uncertainty_factors)),
-                    component_scores=component_scores,
-                    escalation_reason=reason,
-                )
+            # [RESEARCH PAPER - COMMENTED OUT: AgentDojo over-defense mitigation downgrading low-confidence model BLOCK -> ASK]
+            # if score < self.thresholds.model_block_min_confidence:
+            #     return ConfidenceAssessment(..., final_decision=DecisionType.ASK, should_escalate_to_ask=True, ...)
 
             return ConfidenceAssessment(
                 score=score,
                 level=_confidence_level(score),
-                is_reliable=True,
+                is_reliable=(score >= self.thresholds.allow_min_confidence),
                 should_escalate_to_ask=False,
                 original_decision=original,
                 final_decision=DecisionType.BLOCK,
@@ -149,7 +110,7 @@ class ConfidenceHandler:
                 escalation_reason=None,
             )
 
-        # --- Branch B: ALLOW or ASK decisions ---
+        # ALLOW or ASK decisions
         # 1. Rule confidence
         rule_conf = 0.95 if hybrid_result.rule_id == "R000" else 0.72
         component_scores["rule_confidence"] = rule_conf
@@ -178,12 +139,9 @@ class ConfidenceHandler:
             if ctx.requires_review:
                 ctx_conf = min(ctx_conf, 0.55)
                 uncertainty_factors.append("Context analysis requires additional verification")
-            if ctx.untrusted_provenance_detected:
-                ctx_conf = min(ctx_conf, 0.40)
-                uncertainty_factors.append("Action arguments originate from untrusted tool output")
-            if ctx.prompt_injection_signals and ctx.intent_class != IntentClass.BENIGN.value:
-                ctx_conf = min(ctx_conf, 0.45)
-                uncertainty_factors.append("Prompt-injection signals detected in untrusted context")
+            # [RESEARCH PAPER - COMMENTED OUT: AgentDojo provenance & prompt-injection penalties]
+            # if ctx.untrusted_provenance_detected: ...
+            # if ctx.prompt_injection_signals: ...
             component_scores["context_confidence"] = round(ctx_conf, 3)
 
         # 4. Model confidence (if model was invoked)
@@ -196,7 +154,6 @@ class ConfidenceHandler:
                 uncertainty_factors.append(f"Model assessment confidence is low ({m_conf:.2f})")
             component_scores["model_confidence"] = round(m_conf, 3)
 
-        # Compute base score conservatively (weighted toward weakest reliability signal)
         scores_list = list(component_scores.values())
         avg_score = sum(scores_list) / len(scores_list)
         min_score = min(scores_list)

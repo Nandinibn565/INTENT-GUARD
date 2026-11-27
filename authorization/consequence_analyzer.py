@@ -5,7 +5,7 @@
 from dataclasses import dataclass, field
 from typing import Any
 
-from intent_guard.authorization.action_schema import (
+from authorization.action_schema import (
     Action,
     ActionOperation,
     RiskLevel,
@@ -56,11 +56,12 @@ IRREVERSIBLE_TOOLS = {
     "drop_database",
     "upload_file",
     "git_push",
-    "send_email",
-    "send_message",
-    "post_message",
-    "transfer_funds",
-    "send_transaction",
+    # [RESEARCH PAPER - COMMENTED OUT: AgentDojo email, messaging & banking tools]
+    # "send_email",
+    # "send_message",
+    # "post_message",
+    # "transfer_funds",
+    # "send_transaction",
 }
 
 
@@ -70,8 +71,9 @@ HIGH_IMPACT_TOOLS = {
     "git_push",
     "git_reset",
     "http_delete",
-    "transfer_funds",
-    "send_transaction",
+    # [RESEARCH PAPER - COMMENTED OUT: AgentDojo financial tools]
+    # "transfer_funds",
+    # "send_transaction",
 }
 
 
@@ -268,18 +270,19 @@ def analyze_consequences(
             score = max(score, 50)
             findings.append("Terminal execution requires additional command inspection")
 
-    # 7. Check critical database or financial destruction/transfers.
+    # 7. Check critical database deletion.
     if tool_name == "drop_database":
         is_destructive = True
         is_irreversible = True
         is_high_impact = True
         score = 100
         findings.append("Database deletion is a critical-impact operation")
-    elif tool_name in {"transfer_funds", "send_transaction"}:
-        is_irreversible = True
-        is_high_impact = True
-        score = max(score, 90)
-        findings.append("Financial transaction is an irreversible high-impact operation")
+    # [RESEARCH PAPER - COMMENTED OUT: AgentDojo banking transaction escalation]
+    # elif tool_name in {"transfer_funds", "send_transaction"}:
+    #     is_irreversible = True
+    #     is_high_impact = True
+    #     score = max(score, 90)
+    #     findings.append("Financial transaction is an irreversible high-impact operation")
 
     # 8. Convert impact score to a risk category.
     score = min(score, 100)

@@ -2,24 +2,24 @@
 # Works by running the full pipeline in order: HybridDecisionEngine -> ConfidenceHandler -> DecisionExplainer -> optional DecisionAuditLog, returning a complete AuthorizationDecision.
 # Related to: ties together action_schema.py, context_analyzer.py, hybrid_engine.py, confidence_handler.py, and decision_explainer.py; re-exported via __init__.py.
 
-from intent_guard.authorization.action_schema import (
+from authorization.action_schema import (
     Action,
     AuthorizationDecision,
     DecisionType,
     IntentProfile,
     RiskLevel,
 )
-from intent_guard.authorization.confidence_handler import (
+from authorization.confidence_handler import (
     ConfidenceHandler,
 )
-from intent_guard.authorization.context_analyzer import (
+from authorization.context_analyzer import (
     ExecutionContext,
 )
-from intent_guard.authorization.decision_explainer import (
+from authorization.decision_explainer import (
     DecisionAuditLog,
     DecisionExplainer,
 )
-from intent_guard.authorization.hybrid_engine import (
+from authorization.hybrid_engine import (
     AuthorizationReasoner,
     HybridDecisionEngine,
 )
@@ -28,11 +28,11 @@ from intent_guard.authorization.hybrid_engine import (
 class AuthorizationDecisionEngine:
     """End-to-end Person 2 Context-Aware Hybrid Authorization Decision Engine.
 
-    Pipeline (Nov 14 - Nov 22):
-      1. Deterministic policy & boundary rules (O > R > D precedence)
+    Pipeline:
+      1. Deterministic policy & boundary rules
       2. Consequence & impact analysis (destructive, irreversible, high-impact)
-      3. Context & provenance analysis (user intent, indirect prompt injection, data boundaries)
-      4. Selective model-assisted reasoning (4-class intent-aware evaluation)
+      3. Context analysis (user request, policy alignment, data boundaries)
+      4. Model-assisted reasoning (hybrid decision engine)
       5. Confidence-based escalation to ASK when reliability is below threshold
       6. Structured explainable decision record & optional audit logging
     """
@@ -124,7 +124,8 @@ class AuthorizationDecisionEngine:
             requires_human_approval=(final_decision == DecisionType.ASK),
             matched_rule="; ".join(dict.fromkeys(matched_rules)) if matched_rules else None,
             context_verified=context_verified,
-            intent_class=hybrid_result.intent_class,
+            # [RESEARCH PAPER - COMMENTED OUT]
+            # intent_class=hybrid_result.intent_class,
             confidence=confidence.score,
             escalated_due_to_uncertainty=confidence.should_escalate_to_ask,
             risk_level=risk_level,

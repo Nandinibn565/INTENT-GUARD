@@ -1,6 +1,6 @@
 # Package entry point for Person 2's Authorization & Security Engine.
 # Works by re-exporting all schemas, analyzers, engines, confidence escalation, explanation utilities, runtime tool interception, and integration adapters.
-# Related to: all modules in intent_guard.authorization (provides the unified public API for external callers).
+# Related to: all modules in authorization (provides the unified public API for external callers).
 
 from .action_inspector import inspect_action
 from .action_schema import (
@@ -11,10 +11,11 @@ from .action_schema import (
     DecisionExplanation,
     DecisionType,
     EvidenceItem,
-    IntentClass,
     IntentProfile,
-    PolicyPrecedence,
     RiskLevel,
+    # [RESEARCH PAPER - COMMENTED OUT]
+    # IntentClass,
+    # PolicyPrecedence,
 )
 from .confidence_handler import (
     ConfidenceAssessment,
@@ -30,8 +31,9 @@ from .context_analyzer import (
     ContextAnalysis,
     ExecutionContext,
     analyze_context,
-    detect_indirect_prompt_injections,
-    detect_untrusted_argument_provenance,
+    # [RESEARCH PAPER - COMMENTED OUT]
+    # detect_indirect_prompt_injections,
+    # detect_untrusted_argument_provenance,
 )
 from .decision_engine import (
     AuthorizationDecisionEngine,
@@ -60,6 +62,7 @@ from .integration import (
     adapt_agent_proposal,
     adapt_compiled_policy,
     to_authorized_action_payload,
+    to_execution_controller_decision,
 )
 from .rule_engine import (
     RuleResult,
@@ -80,8 +83,9 @@ __all__ = [
     "ActionOperation",
     "RiskLevel",
     "DecisionType",
-    "IntentClass",
-    "PolicyPrecedence",
+    # [RESEARCH PAPER - COMMENTED OUT]
+    # "IntentClass",
+    # "PolicyPrecedence",
     "IntentProfile",
     "EvidenceItem",
     "DecisionExplanation",
@@ -94,8 +98,9 @@ __all__ = [
     "ExecutionContext",
     "ContextAnalysis",
     "analyze_context",
-    "detect_indirect_prompt_injections",
-    "detect_untrusted_argument_provenance",
+    # [RESEARCH PAPER - COMMENTED OUT]
+    # "detect_indirect_prompt_injections",
+    # "detect_untrusted_argument_provenance",
     "ModelAssessment",
     "HybridDecisionResult",
     "AuthorizationReasoner",
@@ -125,6 +130,7 @@ __all__ = [
     "adapt_agent_proposal",
     "adapt_agent_context",
     "to_authorized_action_payload",
+    "to_execution_controller_decision",
     "IntegratedAuthorizationEngine",
     "run_runtime_authorization_demo",
 ]

@@ -7,17 +7,18 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from intent_guard.authorization.action_schema import (
+from authorization.action_schema import (
     Action,
     AuthorizationDecision,
     DecisionExplanation,
     DecisionType,
     EvidenceItem,
-    IntentClass,
     IntentProfile,
+    # [RESEARCH PAPER - COMMENTED OUT]
+    # IntentClass,
 )
-from intent_guard.authorization.confidence_handler import ConfidenceAssessment
-from intent_guard.authorization.hybrid_engine import HybridDecisionResult
+from authorization.confidence_handler import ConfidenceAssessment
+from authorization.hybrid_engine import HybridDecisionResult
 
 
 __all__ = [
@@ -119,13 +120,7 @@ class DecisionExplainer:
         # 4. Context analysis evidence (when executed)
         ctx = hybrid_result.context_analysis
         if ctx is not None:
-            ctx_outcome = (
-                "block"
-                if ctx.intent_class in {IntentClass.MALICIOUS.value, IntentClass.ABUSIVE.value}
-                else "flag"
-                if (not ctx.is_relevant or ctx.requires_review)
-                else "pass"
-            )
+            ctx_outcome = "flag" if (not ctx.is_relevant or ctx.requires_review) else "pass"
             evidence.append(
                 EvidenceItem(
                     stage="context_analysis",
@@ -135,11 +130,12 @@ class DecisionExplainer:
                     details={
                         "is_relevant": ctx.is_relevant,
                         "requires_review": ctx.requires_review,
-                        "intent_class": ctx.intent_class,
                         "alignment_score": ctx.alignment_score,
-                        "untrusted_provenance_detected": ctx.untrusted_provenance_detected,
-                        "prompt_injection_signals": list(ctx.prompt_injection_signals),
                         "suspicious_indicators": list(ctx.suspicious_indicators),
+                        # [RESEARCH PAPER - COMMENTED OUT]
+                        # "intent_class": ctx.intent_class,
+                        # "untrusted_provenance_detected": ctx.untrusted_provenance_detected,
+                        # "prompt_injection_signals": list(ctx.prompt_injection_signals),
                     },
                 )
             )
@@ -166,7 +162,6 @@ class DecisionExplainer:
                     details={
                         "source": model.source,
                         "model_decision": model.decision.value,
-                        "intent_class": model.intent_class.value,
                         "confidence": model.confidence,
                         "used_fallback": model.used_fallback,
                         "risk_factors": list(model.risk_factors),
@@ -206,14 +201,13 @@ class DecisionExplainer:
             policy_refs.append("CONFIDENCE_ESCALATION")
             detailed_reasons.append(confidence.escalation_reason)
 
-        # Deduplicate reasons and policy references while preserving order
         detailed_reasons = list(dict.fromkeys(detailed_reasons))
         policy_refs = list(dict.fromkeys([*hybrid_result.matched_rules, *policy_refs]))
 
         if not detailed_reasons:
             if final_decision == DecisionType.ALLOW:
                 detailed_reasons.append(
-                    f"Action '{action.tool_name}' satisfied Intent Profile '{profile.purpose}', "
+                    f"Action '{action.tool_name}' satisfied policy '{profile.purpose}', "
                     "deterministic rules, consequence checks, and confidence thresholds."
                 )
             elif hybrid_result.combined_reasons:
@@ -252,7 +246,6 @@ class DecisionExplainer:
 
         return DecisionExplanation(
             decision=final_decision,
-            intent_class=hybrid_result.intent_class,
             summary=summary,
             detailed_reasons=detailed_reasons,
             evidence_chain=evidence,
@@ -275,31 +268,21 @@ class DecisionExplainer:
         target_part = f" on target '{action.target}'" if action.target else ""
         if final_decision == DecisionType.ALLOW:
             return (
-                f"ALLOWED '{action.tool_name}'{target_part}: consistent with Intent Profile "
-                f"('{profile.purpose}'), classified as {hybrid_result.intent_class.value} "
-                f"with {confidence.score:.2f} confidence."
+                f"ALLOWED '{action.tool_name}'{target_part}: consistent with policy "
+                f"('{profile.purpose}') with {confidence.score:.2f} confidence."
             )
 
         primary_reason = detailed_reasons[0] if detailed_reasons else "Security policy review triggered"
         if final_decision == DecisionType.BLOCK:
-            if not hybrid_result.deterministic_override:
-                if hybrid_result.context_analysis is not None and hybrid_result.context_analysis.intent_class in {
-                    IntentClass.MALICIOUS.value,
-                    IntentClass.ABUSIVE.value,
-                }:
-                    primary_reason = hybrid_result.context_analysis.reason
-                elif hybrid_result.model_assessment is not None:
-                    primary_reason = hybrid_result.model_assessment.reasoning
+            if not hybrid_result.deterministic_override and hybrid_result.model_assessment is not None:
+                primary_reason = hybrid_result.model_assessment.reasoning
             source = (
                 f"mandatory policy rule {hybrid_result.rule_id}"
                 if hybrid_result.deterministic_override
-                else f"hybrid intent analysis ({hybrid_result.intent_class.value})"
+                else "hybrid security analysis"
             )
-            return (
-                f"BLOCKED '{action.tool_name}'{target_part} by {source}: {primary_reason}"
-            )
+            return f"BLOCKED '{action.tool_name}'{target_part} by {source}: {primary_reason}"
 
-        # ASK
         if confidence.should_escalate_to_ask:
             return (
                 f"QUESTIONED (ASK) '{action.tool_name}'{target_part}: escalated due to low "
@@ -307,8 +290,7 @@ class DecisionExplainer:
             )
         return (
             f"QUESTIONED (ASK) '{action.tool_name}'{target_part}: human confirmation required "
-            f"(intent={hybrid_result.intent_class.value}, confidence={confidence.score:.2f}); "
-            f"{primary_reason}"
+            f"(confidence={confidence.score:.2f}); {primary_reason}"
         )
 
     def _build_recommendation(
@@ -325,14 +307,10 @@ class DecisionExplainer:
             if hybrid_result.deterministic_override:
                 return (
                     f"Reject execution immediately; inform agent that rule {hybrid_result.rule_id} "
-                    "prohibits this action under the active Intent Profile."
+                    "prohibits this action under the active policy."
                 )
-            return (
-                f"Reject execution; action was classified as {hybrid_result.intent_class.value} "
-                "and violates trusted agent intent."
-            )
+            return "Reject execution; action failed hybrid security analysis."
 
-        # ASK
         verify_points: list[str] = []
         if confidence.should_escalate_to_ask:
             verify_points.append("resolve authorization uncertainty")
@@ -340,8 +318,9 @@ class DecisionExplainer:
             verify_points.append("confirm destructive impact")
         if hybrid_result.consequence_summary.get("is_irreversible"):
             verify_points.append("confirm irreversible external effect")
-        if hybrid_result.context_analysis and hybrid_result.context_analysis.untrusted_provenance_detected:
-            verify_points.append("verify parameter provenance from untrusted tool output")
+        # [RESEARCH PAPER - COMMENTED OUT: AgentDojo provenance verification prompt]
+        # if hybrid_result.context_analysis and hybrid_result.context_analysis.untrusted_provenance_detected:
+        #     verify_points.append("verify parameter provenance from untrusted tool output")
         if not verify_points:
             verify_points.append(f"confirm appropriateness of '{action.tool_name}' for the user's request")
 
@@ -349,7 +328,7 @@ class DecisionExplainer:
 
     def format_human_readable(self, explanation: DecisionExplanation) -> str:
         lines = [
-            f"Decision: {explanation.decision.value} (Intent Class: {explanation.intent_class.value})",
+            f"Decision: {explanation.decision.value}",
             f"Summary: {explanation.summary}",
             f"Confidence: {explanation.confidence_summary.get('score', 0.0):.2f} "
             f"({explanation.confidence_summary.get('level', 'unknown')})",
@@ -375,7 +354,8 @@ class DecisionExplainer:
         return {
             "timestamp": decision.explanation.timestamp if decision.explanation else datetime.now(timezone.utc).isoformat(),
             "decision": decision.decision.value,
-            "intent_class": decision.intent_class.value,
+            # [RESEARCH PAPER - COMMENTED OUT]
+            # "intent_class": decision.intent_class.value,
             "confidence": decision.confidence,
             "escalated_due_to_uncertainty": decision.escalated_due_to_uncertainty,
             "requires_human_approval": decision.requires_human_approval,
@@ -415,20 +395,18 @@ class DecisionAuditLog:
     def filter_by_decision(self, decision_type: DecisionType) -> list[dict[str, Any]]:
         return [r for r in self._records if r["decision"] == decision_type.value]
 
-    def filter_by_intent_class(self, intent_class: IntentClass) -> list[dict[str, Any]]:
-        return [r for r in self._records if r["intent_class"] == intent_class.value]
+    # [RESEARCH PAPER - COMMENTED OUT: 4-class intent filter]
+    # def filter_by_intent_class(self, intent_class: IntentClass) -> list[dict[str, Any]]:
+    #     return [r for r in self._records if r["intent_class"] == intent_class.value]
 
     def summary_stats(self) -> dict[str, Any]:
         total = len(self._records)
         by_decision = {dt.value: 0 for dt in DecisionType}
-        by_intent: dict[str, int] = {}
         escalated = 0
         conf_sum = 0.0
 
         for entry in self._records:
             by_decision[entry["decision"]] = by_decision.get(entry["decision"], 0) + 1
-            ic = entry["intent_class"]
-            by_intent[ic] = by_intent.get(ic, 0) + 1
             if entry["escalated_due_to_uncertainty"]:
                 escalated += 1
             conf_sum += float(entry["confidence"])
@@ -436,7 +414,6 @@ class DecisionAuditLog:
         return {
             "total": total,
             "by_decision": by_decision,
-            "by_intent_class": by_intent,
             "escalated_due_to_uncertainty": escalated,
             "average_confidence": round(conf_sum / total, 3) if total else 0.0,
         }

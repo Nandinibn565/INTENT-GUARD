@@ -1,5 +1,5 @@
-# Integration layer connecting Person 2's Authorization Engine & ToolInterceptor with Person 1's policy compiler outputs and Person 3's agent proposals/context.
-# Works by adapting compiled policy dicts/objects into IntentProfile (enforcing O > R > D precedence and ambiguity escalation) and adapting agent proposals, ContextManager state, and TrajectoryTracker events into ExecutionContext and drift-check payloads.
+# Integration layer connecting Person 2's Authorization Engine & ToolInterceptor with Person 1's policy compiler outputs (person1-intent) and Person 3's agent components (feature/person3-agentic-intelligence).
+# Works by adapting Person 1 flat policies or Day 14 review/audit bundles (including scope_restrictions and ambiguities) into IntentProfile, and adapting Person 3 proposals, ContextManager state, TrajectoryTracker events, and ExecutionController/DriftDetector payloads.
 # Related to: wraps action_inspector.py, action_schema.py, context_analyzer.py, decision_engine.py, decision_explainer.py, and tool_interceptor.py; showcased by demo.py.
 
 from collections.abc import Callable
@@ -7,26 +7,26 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from intent_guard.authorization.action_inspector import TOOL_MAPPING
-from intent_guard.authorization.action_schema import (
+from authorization.action_inspector import TOOL_MAPPING
+from authorization.action_schema import (
     ActionOperation,
     AuthorizationDecision,
     DecisionType,
     EvidenceItem,
     IntentProfile,
 )
-from intent_guard.authorization.confidence_handler import ConfidenceHandler
-from intent_guard.authorization.context_analyzer import ExecutionContext
-from intent_guard.authorization.decision_engine import AuthorizationDecisionEngine
-from intent_guard.authorization.decision_explainer import DecisionAuditLog
-from intent_guard.authorization.hybrid_engine import AuthorizationReasoner
-from intent_guard.authorization.tool_interceptor import (
+from authorization.confidence_handler import ConfidenceHandler
+from authorization.context_analyzer import ExecutionContext
+from authorization.decision_engine import AuthorizationDecisionEngine
+from authorization.decision_explainer import DecisionAuditLog
+from authorization.hybrid_engine import AuthorizationReasoner
+from authorization.tool_interceptor import (
     InterceptionResult,
     ToolInterceptor,
 )
 
 
-# Maps Person 1's high-level compiled policy action identifiers to Person 2's (tools, operations).
+# Maps Person 1's compiled policy action identifiers (KNOWN_ACTIONS + standard ops) to Person 2's (tools, operations).
 ACTION_IDENTIFIER_MAP: dict[str, tuple[list[str], list[str]]] = {
     "read_files": (["read_file", "list_directory"], ["read"]),
     "run_tests": (["run_tests"], ["execute"]),
@@ -42,28 +42,31 @@ ACTION_IDENTIFIER_MAP: dict[str, tuple[list[str], list[str]]] = {
     "delete_branch": (["git_branch_delete"], ["delete"]),
     "merge_to_main": (["git_merge"], ["merge"]),
     "reset_repository": (["git_reset"], ["reset"]),
-    "network_read": (["http_get", "download_file", "read_email", "read_messages"], ["api_call", "download", "read"]),
+    "network_read": (["http_get", "download_file"], ["api_call", "download"]),
     "network_upload": (["upload_file", "http_post", "http_put"], ["upload", "api_call"]),
-    "send_email": (["send_email"], ["api_call"]),
-    "send_message": (["send_message", "post_message"], ["api_call"]),
     "database_read": (["query_database"], ["read"]),
     "database_write": (["update_database"], ["edit"]),
     "database_delete": (["drop_database"], ["delete"]),
-    "financial_transfer": (["transfer_funds", "send_transaction"], ["api_call"]),
+    # [RESEARCH PAPER - COMMENTED OUT: AgentDojo email, messaging & banking identifiers]
+    # "send_email": (["send_email"], ["api_call"]),
+    # "send_message": (["send_message", "post_message"], ["api_call"]),
+    # "financial_transfer": (["transfer_funds", "send_transaction"], ["api_call"]),
 }
 
 _VALID_OPERATIONS: set[str] = {op.value for op in ActionOperation}
 
 
 class CompiledPolicyMetadata(BaseModel):
-    """Metadata preserved from Person 1's compiled policy alongside IntentProfile."""
+    """Metadata preserved from Person 1's compiled policy (and optional review/audit bundle)."""
 
     schema_version: str = "1.0"
     original_instruction: str = ""
     ambiguities: list[str] = Field(default_factory=list)
+    scope_restrictions: list[dict[str, Any]] = Field(default_factory=list)
     preconditions: list[str] = Field(default_factory=list)
     completion_criteria: list[str] = Field(default_factory=list)
     policy_confidence: float = Field(default=1.0, ge=0.0, le=1.0)
+    review_summary: dict[str, Any] | None = None
 
 
 def _as_dict(obj: Any) -> dict[str, Any]:
@@ -89,8 +92,15 @@ def _resolve_identifier(identifier: str) -> tuple[list[str], list[str]]:
         return [key], [op.value]
     if key in _VALID_OPERATIONS:
         return [], [key]
-    # Preserve unknown identifier as tool name so prohibition or confirmation rules still track it
     return [key], []
+
+
+def _unwrap_person1_bundle(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """Support both Person 1 flat policy dicts and Day 14 {policy, review, audit, explanation} bundles."""
+    if isinstance(raw.get("policy"), dict):
+        review = raw.get("review") if isinstance(raw.get("review"), dict) else None
+        return raw["policy"], review
+    return raw, None
 
 
 def adapt_compiled_policy(
@@ -100,10 +110,11 @@ def adapt_compiled_policy(
     organizational_restricted_paths: list[str] | None = None,
     organizational_prohibited_domains: list[str] | None = None,
 ) -> tuple[IntentProfile, CompiledPolicyMetadata]:
-    """Convert Person 1's compiled policy dict/object into Person 2's IntentProfile.
+    """Convert Person 1's compiled policy (or Day 14 bundle) into Person 2's IntentProfile.
 
-    Enforces Organizational > Role > Developer precedence: prohibited tools,
-    operations, paths, and domains always override any conflicting permission.
+    Supports Person 1's `explicit_permissions`, `prohibitions`, `confirmation_required`,
+    `scope_restrictions` (`allowed_paths` / `forbidden_resources`), and `ambiguities`.
+    Prohibitions always override any conflicting permission.
     """
     if isinstance(compiled_policy, IntentProfile):
         profile = compiled_policy.model_copy(deep=True)
@@ -124,7 +135,8 @@ def adapt_compiled_policy(
             )
         return profile, CompiledPolicyMetadata(original_instruction=profile.purpose)
 
-    raw = _as_dict(compiled_policy)
+    raw_input = _as_dict(compiled_policy)
+    raw, review_summary = _unwrap_person1_bundle(raw_input)
 
     purpose = str(
         raw.get("purpose")
@@ -138,12 +150,12 @@ def adapt_compiled_policy(
     prohibited_tools: list[str] = list(raw.get("prohibited_tools") or [])
     prohibited_operations: list[str] = list(raw.get("prohibited_operations") or [])
     requires_confirmation: list[str] = list(raw.get("requires_confirmation") or [])
-    permitted_workflows: list[str] = list(raw.get("permitted_workflows") or [])
+    permitted_paths: list[str] = list(raw.get("permitted_paths") or [])
+    restricted_paths: list[str] = list(raw.get("restricted_paths") or [])
 
     # Translate Person 1's explicit_permissions & inferred_actions
     for perm in [*(raw.get("explicit_permissions") or []), *(raw.get("inferred_actions") or [])]:
         if isinstance(perm, str) and perm.strip():
-            permitted_workflows.append(perm.strip())
             tools, ops = _resolve_identifier(perm)
             permitted_tools.extend(tools)
             permitted_operations.extend(ops)
@@ -153,8 +165,6 @@ def adapt_compiled_policy(
         if isinstance(prohib, str) and prohib.strip():
             tools, ops = _resolve_identifier(prohib)
             prohibited_tools.extend(tools)
-            # Only add operation-level prohibition when the identifier explicitly targets
-            # a destructive/external operation (avoid blocking 'read' if only one tool is banned)
             if prohib.strip().lower() in ACTION_IDENTIFIER_MAP or prohib.strip().lower() in _VALID_OPERATIONS:
                 prohibited_operations.extend(ops)
 
@@ -164,22 +174,31 @@ def adapt_compiled_policy(
             tools, ops = _resolve_identifier(confirm_item)
             requires_confirmation.extend(tools if tools else ops)
 
-    # Apply organizational overrides (O > R > D)
+    # Translate Person 1's scope_restrictions (from intent/constraint_extractor.py)
+    scope_restrictions: list[dict[str, Any]] = []
+    for restriction in raw.get("scope_restrictions") or []:
+        if isinstance(restriction, dict):
+            scope_restrictions.append(dict(restriction))
+            for allowed_path in restriction.get("allowed_paths") or []:
+                if isinstance(allowed_path, str) and allowed_path.strip():
+                    permitted_paths.append(allowed_path.strip())
+            for forbidden_res in restriction.get("forbidden_resources") or []:
+                if isinstance(forbidden_res, str) and forbidden_res.strip():
+                    restricted_paths.append(forbidden_res.strip())
+
+    # Apply mandatory prohibition overrides
     if organizational_prohibited_tools:
         prohibited_tools.extend(organizational_prohibited_tools)
 
     prohibited_tool_set = set(prohibited_tools)
     prohibited_op_set = set(prohibited_operations)
 
-    # Precedence enforcement: remove any permitted item that conflicts with a prohibition
     permitted_tools = [t for t in dict.fromkeys(permitted_tools) if t not in prohibited_tool_set]
     permitted_operations = [op for op in dict.fromkeys(permitted_operations) if op not in prohibited_op_set]
 
-    restricted_paths = list(
-        dict.fromkeys(
-            [*(raw.get("restricted_paths") or []), *(organizational_restricted_paths or [])]
-        )
-    )
+    if organizational_restricted_paths:
+        restricted_paths.extend(organizational_restricted_paths)
+
     prohibited_domains = list(
         dict.fromkeys(
             [*(raw.get("prohibited_domains") or []), *(organizational_prohibited_domains or [])]
@@ -188,20 +207,14 @@ def adapt_compiled_policy(
 
     profile = IntentProfile(
         purpose=purpose,
-        permitted_workflows=list(dict.fromkeys(permitted_workflows)),
         permitted_tools=permitted_tools,
         permitted_operations=permitted_operations,
+        permitted_paths=list(dict.fromkeys(permitted_paths)),
         prohibited_tools=list(dict.fromkeys(prohibited_tools)),
         prohibited_operations=list(dict.fromkeys(prohibited_operations)),
-        permitted_paths=list(dict.fromkeys(raw.get("permitted_paths") or [])),
-        restricted_paths=restricted_paths,
-        permitted_domains=list(dict.fromkeys(raw.get("permitted_domains") or [])),
-        prohibited_domains=prohibited_domains,
-        sensitive_data_patterns=list(dict.fromkeys(raw.get("sensitive_data_patterns") or [])),
-        prohibited_behaviors=list(dict.fromkeys(raw.get("prohibited_behaviors") or [])),
+        restricted_paths=list(dict.fromkeys(restricted_paths)),
         requires_confirmation=list(dict.fromkeys(requires_confirmation)),
-        organizational_constraints=list(dict.fromkeys(raw.get("organizational_constraints") or [])),
-        role_constraints=list(dict.fromkeys(raw.get("role_constraints") or [])),
+        prohibited_domains=prohibited_domains,
     )
 
     raw_confidence = raw.get("confidence", raw.get("policy_confidence", 1.0))
@@ -214,9 +227,11 @@ def adapt_compiled_policy(
         schema_version=str(raw.get("schema_version", "1.0")),
         original_instruction=str(raw.get("original_instruction") or purpose),
         ambiguities=[str(a) for a in (raw.get("ambiguities") or []) if str(a).strip()],
+        scope_restrictions=scope_restrictions,
         preconditions=[str(p) for p in (raw.get("preconditions") or [])],
         completion_criteria=[str(c) for c in (raw.get("completion_criteria") or [])],
         policy_confidence=policy_confidence,
+        review_summary=review_summary,
     )
     return profile, metadata
 
@@ -317,9 +332,12 @@ def adapt_agent_context(
     if conversation_history:
         history.extend(conversation_history)
 
+    # Person 3's ContextManager may store current_step as int, plan-step dict {"step": 1, ...}, or None
     raw_step = raw.get("current_step")
     if isinstance(raw_step, int) and raw_step >= 0:
         current_step = raw_step
+    elif isinstance(raw_step, dict) and isinstance(raw_step.get("step"), int):
+        current_step = max(0, raw_step["step"])
     else:
         current_step = len(previous_actions)
 
@@ -333,7 +351,7 @@ def adapt_agent_context(
 
 
 def to_authorized_action_payload(decision: AuthorizationDecision) -> dict[str, Any]:
-    """Produce the authorized-action dictionary compatible with Person 3's DriftDetector."""
+    """Produce the authorized-action dictionary compatible with Person 3's DriftDetector & ExecutionController."""
     return {
         "tool_name": decision.action.tool_name,
         "action": decision.action.operation.value,
@@ -341,12 +359,13 @@ def to_authorized_action_payload(decision: AuthorizationDecision) -> dict[str, A
     }
 
 
-class IntegratedAuthorizationEngine:
-    """Person 2's integrated authorization facade for Person 1 policies and Person 3 agents.
+def to_execution_controller_decision(decision: AuthorizationDecision) -> str:
+    """Return the ALLOW / ASK / BLOCK string expected by Person 3's ExecutionController & AuthorizationGuard."""
+    return decision.decision.value
 
-    Combines compiled-policy adaptation, policy ambiguity handling, agent context/proposal
-    adaptation, hybrid authorization, confidence escalation, runtime interception, and audit logging.
-    """
+
+class IntegratedAuthorizationEngine:
+    """Person 2's integrated authorization facade for Person 1 policies and Person 3 agents."""
 
     def __init__(
         self,
@@ -411,6 +430,17 @@ class IntegratedAuthorizationEngine:
             raise_on_block=raise_on_block,
             always_use_model=always_use_model,
         )
+
+    @classmethod
+    def from_agent_task_result(
+        cls,
+        task_result: dict[str, Any],
+        **kwargs: Any,
+    ) -> "IntegratedAuthorizationEngine":
+        """Construct directly from Person 3's Agent.receive_task() output dict ({task, policy, plan, trajectory})."""
+        if "policy" not in task_result:
+            raise ValueError("Agent task result must include a 'policy' key")
+        return cls.from_compiled_policy(task_result["policy"], **kwargs)
 
     def _apply_policy_ambiguity_safeguard(
         self, decision: AuthorizationDecision

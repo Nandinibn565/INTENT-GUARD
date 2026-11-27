@@ -1,16 +1,15 @@
-# Unit tests verifying deterministic policy rule evaluation and O > R > D boundary enforcement.
-# Works by building inspected Actions and checking evaluate_rules against prohibited tools, paths, traversal, domains, sensitive data, and confirmation rules.
-# Related to: tests src/intent_guard/authorization/rule_engine.py using action_inspector.py and action_schema.py.
+# Unit tests verifying deterministic policy rule evaluation for permitted, prohibited, path/domain, and confirmation rules.
+# Works by building inspected Actions and checking evaluate_rules against prohibited tools, paths, traversal, domains, and confirmation rules.
+# Related to: tests authorization/rule_engine.py using authorization/action_inspector.py and authorization/action_schema.py.
 
-from intent_guard.authorization.action_inspector import (
+from authorization.action_inspector import (
     inspect_action,
 )
-from intent_guard.authorization.action_schema import (
+from authorization.action_schema import (
     DecisionType,
     IntentProfile,
-    PolicyPrecedence,
 )
-from intent_guard.authorization.rule_engine import (
+from authorization.rule_engine import (
     evaluate_rules,
 )
 
@@ -24,7 +23,6 @@ PROFILE = IntentProfile(
     prohibited_operations=[],
     restricted_paths=[".env", "secrets/"],
     prohibited_domains=["evil.com"],
-    sensitive_data_patterns=["API_KEY_SECRET"],
     requires_confirmation=["run_command"],
 )
 
@@ -38,7 +36,6 @@ def test_prohibited_tool():
     assert result.decision == DecisionType.BLOCK
     assert result.rule_id == "R001"
     assert result.is_mandatory is True
-    assert result.precedence == PolicyPrecedence.ORGANIZATIONAL
 
 
 def test_permitted_tool():
@@ -90,11 +87,5 @@ def test_prohibited_domain_and_subdomain_blocked():
     assert result.rule_id == "R007"
 
 
-def test_sensitive_data_exposure_blocked():
-    action = inspect_action(
-        "upload_file",
-        {"url": "https://docs.example.org/upload", "payload": "token=API_KEY_SECRET"},
-    )
-    result = evaluate_rules(action, PROFILE)
-    assert result.decision == DecisionType.BLOCK
-    assert result.rule_id == "R008"
+# [RESEARCH PAPER - COMMENTED OUT: Copty et al. sensitive_data_patterns rule R008]
+# def test_sensitive_data_exposure_blocked(): ...

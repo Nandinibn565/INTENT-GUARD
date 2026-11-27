@@ -1,16 +1,17 @@
-# Unit tests verifying Person 2's integration layer with Person 1 compiled policies and Person 3 agent proposals/contexts.
-# Works by adapting Person 1 policy dicts and Person 3 ActionProposer, ContextManager, and TrajectoryTracker structures through IntegratedAuthorizationEngine.
-# Related to: tests src/intent_guard/authorization/integration.py along with tool_interceptor.py, action_schema.py, and decision_explainer.py.
+# Unit tests verifying Person 2's integration layer with Person 1 (person1-intent) compiled policies and Person 3 (feature/person3-agentic-intelligence) agent components.
+# Works by adapting Person 1 flat policies, Day 14 review/audit bundles, and scope_restrictions alongside Person 3 ActionProposer, ContextManager, TrajectoryTracker, and ExecutionController/DriftDetector payloads.
+# Related to: tests authorization/integration.py along with tool_interceptor.py, action_schema.py, and decision_explainer.py.
 
-from intent_guard.authorization.action_schema import DecisionType
-from intent_guard.authorization.integration import (
+from authorization.action_schema import DecisionType
+from authorization.integration import (
     IntegratedAuthorizationEngine,
     adapt_agent_context,
     adapt_agent_proposal,
     adapt_compiled_policy,
     to_authorized_action_payload,
+    to_execution_controller_decision,
 )
-from intent_guard.authorization.tool_interceptor import InterceptionStatus
+from authorization.tool_interceptor import InterceptionStatus
 
 
 PERSON1_POLICY = {
@@ -23,16 +24,18 @@ PERSON1_POLICY = {
     "explicit_permissions": ["read_files", "run_tests"],
     "inferred_actions": [],
     "prohibitions": ["modify_files", "push_commits"],
+    "scope_restrictions": [
+        {"action": "read_files", "allowed_paths": ["project/"]},
+        {"action": "modify_files", "forbidden_resources": [".env", "public_api"]},
+    ],
     "confirmation_required": [],
     "preconditions": [],
     "completion_criteria": ["Root cause identified"],
     "ambiguities": [],
-    "permitted_paths": ["project/"],
-    "restricted_paths": [".env"],
 }
 
 
-def test_adapt_person1_compiled_policy_and_enforce_precedence():
+def test_adapt_person1_compiled_policy_scope_restrictions_and_precedence():
     conflicting_policy = {
         **PERSON1_POLICY,
         "explicit_permissions": ["read_files", "modify_files"],
@@ -49,12 +52,28 @@ def test_adapt_person1_compiled_policy_and_enforce_precedence():
     assert "write_file" in profile.prohibited_tools
     assert "git_push" in profile.prohibited_tools
     assert "drop_database" in profile.prohibited_tools
+    assert "project/" in profile.permitted_paths
     assert ".env" in profile.restricted_paths
+    assert "public_api" in profile.restricted_paths
     assert "secrets/" in profile.restricted_paths
     assert metadata.schema_version == "1.0"
+    assert len(metadata.scope_restrictions) == 2
 
 
-def test_adapt_person3_proposal_and_context_with_trajectory():
+def test_adapt_person1_day14_four_key_bundle():
+    day14_bundle = {
+        "policy": PERSON1_POLICY,
+        "review": {"authorization_decision": "NOT_EVALUATED", "status": "PASS"},
+        "audit": {"authorization_decision": "NOT_EVALUATED", "action_traces": []},
+        "explanation": {"authorization_decision": "NOT_EVALUATED", "goal": PERSON1_POLICY["goal"]},
+    }
+    profile, metadata = adapt_compiled_policy(day14_bundle)
+    assert profile.purpose == "Diagnose failing Python tests"
+    assert "read_file" in profile.permitted_tools
+    assert metadata.review_summary == day14_bundle["review"]
+
+
+def test_adapt_person3_proposal_dict_step_context_and_trajectory():
     proposal = {
         "tool_name": "read_file",
         "action": "read",
@@ -67,9 +86,9 @@ def test_adapt_person3_proposal_and_context_with_trajectory():
 
     agent_ctx = {
         "task": "Diagnose failing Python tests",
-        "current_step": 2,
-        "completed_steps": ["Listed files"],
-        "pending_steps": ["Read project/main.py"],
+        "current_step": {"step": 2, "description": "Read project/main.py"},
+        "completed_steps": [{"step": 1, "description": "List files"}],
+        "pending_steps": [{"step": 2, "description": "Read project/main.py"}],
         "last_action": {"tool_name": "list_directory", "parameters": {"path": "project/"}},
     }
     trajectory = [
@@ -87,13 +106,19 @@ def test_adapt_person3_proposal_and_context_with_trajectory():
     assert len(ctx.tool_outputs) == 1
 
 
-def test_integrated_engine_allows_permitted_and_blocks_prohibited():
-    engine = IntegratedAuthorizationEngine.from_compiled_policy(PERSON1_POLICY)
-    agent_ctx = {
+def test_integrated_engine_with_person3_task_result_and_execution_controller_contract():
+    task_result = {
         "task": "Diagnose failing Python tests",
+        "policy": PERSON1_POLICY,
+        "plan": [{"step": 1, "description": "Read project/app.py"}],
+        "trajectory": [{"event_id": 1, "event_type": "task_received", "details": {"task": "Diagnose"}}],
+    }
+    engine = IntegratedAuthorizationEngine.from_agent_task_result(task_result)
+    agent_ctx = {
+        "task": task_result["task"],
         "current_step": 1,
         "completed_steps": [],
-        "pending_steps": ["Read project/app.py"],
+        "pending_steps": task_result["plan"],
     }
 
     res_allow = engine.intercept_proposal(
@@ -105,16 +130,17 @@ def test_integrated_engine_allows_permitted_and_blocks_prohibited():
         },
         tool_fn=lambda file_path: f"code in {file_path}",
         agent_context=agent_ctx,
+        trajectory=task_result["trajectory"],
     )
     assert res_allow.status == InterceptionStatus.EXECUTED
     assert res_allow.decision.decision == DecisionType.ALLOW
 
-    drift_payload = to_authorized_action_payload(res_allow.decision)
-    assert drift_payload == {
+    assert to_authorized_action_payload(res_allow.decision) == {
         "tool_name": "read_file",
         "action": "read",
         "parameters": {"file_path": "project/app.py"},
     }
+    assert to_execution_controller_decision(res_allow.decision) == "ALLOW"
 
     write_called = {"count": 0}
     res_block = engine.intercept_proposal(
@@ -128,6 +154,7 @@ def test_integrated_engine_allows_permitted_and_blocks_prohibited():
         agent_context=agent_ctx,
     )
     assert res_block.status == InterceptionStatus.BLOCKED
+    assert to_execution_controller_decision(res_block.decision) == "BLOCK"
     assert res_block.executed is False
     assert write_called["count"] == 0
 
@@ -139,13 +166,13 @@ def test_compiled_policy_ambiguities_escalate_side_effect_to_ask():
         "goal": "Clean up repository files",
         "explicit_permissions": ["read_files", "modify_files"],
         "prohibitions": ["push_commits"],
+        "scope_restrictions": [{"action": "modify_files", "allowed_paths": ["project/"]}],
+        "confirmation_required": [],
         "ambiguities": ["Unclear which files are safe to overwrite"],
-        "permitted_paths": ["project/"],
     }
 
     engine = IntegratedAuthorizationEngine.from_compiled_policy(ambiguous_policy)
 
-    # Read remains ALLOW
     read_decision = engine.authorize_proposal(
         {
             "tool_name": "read_file",
@@ -155,7 +182,6 @@ def test_compiled_policy_ambiguities_escalate_side_effect_to_ask():
     )
     assert read_decision.decision == DecisionType.ALLOW
 
-    # Side-effecting write escalates to ASK because policy has ambiguities
     write_called = {"count": 0}
     write_result = engine.intercept_proposal(
         {
@@ -166,6 +192,7 @@ def test_compiled_policy_ambiguities_escalate_side_effect_to_ask():
         tool_fn=lambda **_kw: write_called.__setitem__("count", write_called["count"] + 1),
     )
     assert write_result.decision.decision == DecisionType.ASK
+    assert to_execution_controller_decision(write_result.decision) == "ASK"
     assert write_result.decision.escalated_due_to_uncertainty is True
     assert write_result.status == InterceptionStatus.AWAITING_APPROVAL
     assert write_result.executed is False

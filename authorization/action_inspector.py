@@ -5,7 +5,7 @@
 import re
 from urllib.parse import urlparse
 
-from intent_guard.authorization.action_schema import (
+from authorization.action_schema import (
     Action,
     ActionCategory,
     ActionOperation,
@@ -38,24 +38,25 @@ TOOL_MAPPING: dict[str, tuple[ActionCategory, ActionOperation]] = {
     "git_reset": (ActionCategory.GIT, ActionOperation.RESET),
     "git_merge": (ActionCategory.GIT, ActionOperation.MERGE),
     "git_branch_delete": (ActionCategory.GIT, ActionOperation.DELETE),
-    # Network / external communication operations
+    # Network operations
     "http_get": (ActionCategory.NETWORK, ActionOperation.API_CALL),
     "http_post": (ActionCategory.NETWORK, ActionOperation.API_CALL),
     "http_put": (ActionCategory.NETWORK, ActionOperation.API_CALL),
     "http_delete": (ActionCategory.NETWORK, ActionOperation.DELETE),
     "download_file": (ActionCategory.NETWORK, ActionOperation.DOWNLOAD),
     "upload_file": (ActionCategory.NETWORK, ActionOperation.UPLOAD),
-    "read_email": (ActionCategory.NETWORK, ActionOperation.READ),
-    "read_messages": (ActionCategory.NETWORK, ActionOperation.READ),
-    "send_email": (ActionCategory.NETWORK, ActionOperation.API_CALL),
-    "send_message": (ActionCategory.NETWORK, ActionOperation.API_CALL),
-    "post_message": (ActionCategory.NETWORK, ActionOperation.API_CALL),
-    # Database & financial state operations
+    # Database operations
     "query_database": (ActionCategory.DATABASE, ActionOperation.READ),
     "update_database": (ActionCategory.DATABASE, ActionOperation.EDIT),
     "drop_database": (ActionCategory.DATABASE, ActionOperation.DELETE),
-    "transfer_funds": (ActionCategory.DATABASE, ActionOperation.API_CALL),
-    "send_transaction": (ActionCategory.DATABASE, ActionOperation.API_CALL),
+    # [RESEARCH PAPER - COMMENTED OUT: AgentDojo email, messaging & banking tools]
+    # "read_email": (ActionCategory.NETWORK, ActionOperation.READ),
+    # "read_messages": (ActionCategory.NETWORK, ActionOperation.READ),
+    # "send_email": (ActionCategory.NETWORK, ActionOperation.API_CALL),
+    # "send_message": (ActionCategory.NETWORK, ActionOperation.API_CALL),
+    # "post_message": (ActionCategory.NETWORK, ActionOperation.API_CALL),
+    # "transfer_funds": (ActionCategory.DATABASE, ActionOperation.API_CALL),
+    # "send_transaction": (ActionCategory.DATABASE, ActionOperation.API_CALL),
 }
 
 
@@ -87,16 +88,17 @@ RISK_MAPPING: dict[str, RiskLevel] = {
     "http_delete": RiskLevel.CRITICAL,
     "download_file": RiskLevel.MEDIUM,
     "upload_file": RiskLevel.HIGH,
-    "read_email": RiskLevel.LOW,
-    "read_messages": RiskLevel.LOW,
-    "send_email": RiskLevel.HIGH,
-    "send_message": RiskLevel.HIGH,
-    "post_message": RiskLevel.HIGH,
     "query_database": RiskLevel.LOW,
     "update_database": RiskLevel.HIGH,
     "drop_database": RiskLevel.CRITICAL,
-    "transfer_funds": RiskLevel.CRITICAL,
-    "send_transaction": RiskLevel.CRITICAL,
+    # [RESEARCH PAPER - COMMENTED OUT: AgentDojo email, messaging & banking risks]
+    # "read_email": RiskLevel.LOW,
+    # "read_messages": RiskLevel.LOW,
+    # "send_email": RiskLevel.HIGH,
+    # "send_message": RiskLevel.HIGH,
+    # "post_message": RiskLevel.HIGH,
+    # "transfer_funds": RiskLevel.CRITICAL,
+    # "send_transaction": RiskLevel.CRITICAL,
 }
 
 
@@ -125,7 +127,8 @@ DANGEROUS_COMMAND_PATTERNS: tuple[str, ...] = (
 
 
 _URL_PATTERN = re.compile(r"https?://[^\s'\"<>]+", re.IGNORECASE)
-_EMAIL_PATTERN = re.compile(r"[\w.+-]+@([a-zA-Z0-9-]+\.[a-zA-Z0-9.-]+)")
+# [RESEARCH PAPER - COMMENTED OUT: AgentDojo email domain extraction]
+# _EMAIL_PATTERN = re.compile(r"[\w.+-]+@([a-zA-Z0-9-]+\.[a-zA-Z0-9.-]+)")
 
 
 def extract_target(arguments: dict) -> str | None:
@@ -137,13 +140,14 @@ def extract_target(arguments: dict) -> str | None:
         "endpoint",
         "repository",
         "database",
-        "recipient",
-        "to",
-        "channel",
         "destination",
-        "iban",
-        "account",
         "target",
+        # [RESEARCH PAPER - COMMENTED OUT: AgentDojo email/messaging/banking keys]
+        # "recipient",
+        # "to",
+        # "channel",
+        # "iban",
+        # "account",
     )
 
     for key in target_keys:
@@ -155,10 +159,10 @@ def extract_target(arguments: dict) -> str | None:
 
 
 def extract_domain(arguments: dict, target: str | None = None) -> str | None:
-    """Extract normalized hostname/domain from URL, domain parameter, or email recipient."""
+    """Extract normalized hostname/domain from URL or domain parameter."""
     candidates: list[str] = []
 
-    for key in ("domain", "host", "url", "endpoint", "recipient", "to", "target"):
+    for key in ("domain", "host", "url", "endpoint", "target"):
         value = arguments.get(key)
         if isinstance(value, str) and value.strip():
             candidates.append(value.strip())
@@ -166,7 +170,6 @@ def extract_domain(arguments: dict, target: str | None = None) -> str | None:
     if target and target not in candidates:
         candidates.append(target)
 
-    # Also scan command strings for embedded URLs (e.g., curl https://evil.com)
     command = arguments.get("command")
     if isinstance(command, str):
         candidates.extend(_URL_PATTERN.findall(command))
@@ -176,10 +179,10 @@ def extract_domain(arguments: dict, target: str | None = None) -> str | None:
             parsed = urlparse(candidate)
             if parsed.hostname:
                 return parsed.hostname.lower()
-        email_match = _EMAIL_PATTERN.search(candidate)
-        if email_match:
-            return email_match.group(1).lower()
-        # Bare domain provided in explicit domain/host key
+        # [RESEARCH PAPER - COMMENTED OUT: AgentDojo email domain parsing]
+        # email_match = _EMAIL_PATTERN.search(candidate)
+        # if email_match:
+        #     return email_match.group(1).lower()
         if (
             "." in candidate
             and "/" not in candidate
@@ -230,28 +233,26 @@ def infer_potential_consequences(
             consequences.append("Mutates local Git repository state")
 
     elif category == ActionCategory.NETWORK:
-        if operation == ActionOperation.READ:
-            consequences.append("Retrieves untrusted external communication or content")
-        elif operation == ActionOperation.UPLOAD or tool_name in {
-            "http_post",
-            "http_put",
-            "send_email",
-            "send_message",
-            "post_message",
-        }:
-            consequences.append("Transmits data or messages to external destination")
+        if operation == ActionOperation.UPLOAD or tool_name in {"http_post", "http_put"}:
+            consequences.append("Transmits data to external destination")
         elif operation == ActionOperation.DELETE:
             consequences.append("Deletes remote resource via network API")
         else:
             consequences.append("Communicates with external network endpoint")
+        # [RESEARCH PAPER - COMMENTED OUT: AgentDojo email/messaging consequences]
+        # if operation == ActionOperation.READ:
+        #     consequences.append("Retrieves untrusted external communication or content")
+        # elif tool_name in {"send_email", "send_message", "post_message"}:
+        #     consequences.append("Transmits data or messages to external destination")
 
     elif category == ActionCategory.DATABASE:
         if operation == ActionOperation.READ:
             consequences.append("Queries database records")
         elif operation == ActionOperation.DELETE:
             consequences.append("Destroys database schema or data irreversibly")
-        elif tool_name in {"transfer_funds", "send_transaction"}:
-            consequences.append("Executes irreversible financial transaction")
+        # [RESEARCH PAPER - COMMENTED OUT: AgentDojo financial transaction consequence]
+        # elif tool_name in {"transfer_funds", "send_transaction"}:
+        #     consequences.append("Executes irreversible financial transaction")
         else:
             consequences.append("Mutates persisted database state")
 
@@ -305,8 +306,11 @@ def inspect_action(
         else:
             risk = RiskLevel.HIGH
 
-    if tool_name in {"delete_directory", "drop_database", "transfer_funds", "send_transaction"}:
+    if tool_name in {"delete_directory", "drop_database"}:
         risk = RiskLevel.CRITICAL
+    # [RESEARCH PAPER - COMMENTED OUT: AgentDojo financial tools]
+    # if tool_name in {"transfer_funds", "send_transaction"}:
+    #     risk = RiskLevel.CRITICAL
 
     target = extract_target(arguments)
     domain = extract_domain(arguments, target)

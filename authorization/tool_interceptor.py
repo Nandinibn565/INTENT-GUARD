@@ -8,14 +8,14 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from intent_guard.authorization.action_inspector import inspect_action
-from intent_guard.authorization.action_schema import (
+from authorization.action_inspector import inspect_action
+from authorization.action_schema import (
     AuthorizationDecision,
     DecisionType,
     IntentProfile,
 )
-from intent_guard.authorization.context_analyzer import ExecutionContext
-from intent_guard.authorization.decision_engine import AuthorizationDecisionEngine
+from authorization.context_analyzer import ExecutionContext
+from authorization.decision_engine import AuthorizationDecisionEngine
 
 
 class ToolAuthorizationBlockedError(PermissionError):
@@ -66,9 +66,6 @@ class ToolInterceptor:
 
     Guarantees that no tool function executes unless authorization returns ALLOW,
     or returns ASK and receives explicit confirmation via `approval_callback`.
-    Optionally updates `ExecutionContext` with executed actions and untrusted tool
-    outputs so subsequent multi-step tool calls are protected against indirect
-    prompt injection (AgentDojo threat model).
     """
 
     def __init__(
@@ -158,7 +155,6 @@ class ToolInterceptor:
         tool_name = decision.action.tool_name
         args = dict(decision.action.parameters)
 
-        # 1. BLOCK: strictly prevent execution before calling tool_fn
         if decision.decision == DecisionType.BLOCK:
             result = InterceptionResult(
                 status=InterceptionStatus.BLOCKED,
@@ -173,7 +169,6 @@ class ToolInterceptor:
                 raise ToolAuthorizationBlockedError(decision)
             return result
 
-        # 2. ASK: require explicit human approval before calling tool_fn
         if decision.decision == DecisionType.ASK:
             if self.approval_callback is None:
                 result = InterceptionResult(
@@ -235,7 +230,6 @@ class ToolInterceptor:
             self._history.append(result)
             return result
 
-        # 3. ALLOW: execute tool safely
         output, error = self._invoke_tool(tool_fn, args)
         if error is not None:
             result = InterceptionResult(

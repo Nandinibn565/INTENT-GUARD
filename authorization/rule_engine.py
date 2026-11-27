@@ -1,18 +1,19 @@
-# Deterministic policy and boundary rule evaluator enforcing Organizational > Role > Developer precedence.
-# Works by checking non-overridable prohibitions (tools, operations, restricted paths/traversal, domains, sensitive data), permitted scopes, and confirmation rules.
+# Deterministic policy and boundary rule evaluator for explicitly permitted, prohibited, and conditional actions.
+# Works by checking non-overridable prohibitions (tools, operations, restricted paths/traversal, domains), permitted scopes, and confirmation rules.
 # Related to: uses schemas from action_schema.py; shares path normalization helpers with context_analyzer.py; called first by hybrid_engine.py so hard BLOCKs are never bypassed.
 
 import posixpath
 from dataclasses import dataclass, field
 from typing import Any
 
-from intent_guard.authorization.action_schema import (
+from authorization.action_schema import (
     Action,
     ActionCategory,
-    ActionOperation,
     DecisionType,
     IntentProfile,
-    PolicyPrecedence,
+    # [RESEARCH PAPER - COMMENTED OUT: Copty et al. (2026) O > R > D precedence enum]
+    # ActionOperation,
+    # PolicyPrecedence,
 )
 
 
@@ -23,7 +24,8 @@ class RuleResult:
     reason: str = ""
     rule_id: str | None = None
     is_mandatory: bool = False
-    precedence: PolicyPrecedence = PolicyPrecedence.DEVELOPER
+    # [RESEARCH PAPER - COMMENTED OUT: Copty et al. (2026) precedence tag]
+    # precedence: PolicyPrecedence = PolicyPrecedence.DEVELOPER
     evaluated_rules: list[str] = field(default_factory=list)
 
 
@@ -32,7 +34,6 @@ def normalize_path(path: str) -> str:
     cleaned = path.replace("\\", "/").strip()
     if not cleaned:
         return ""
-    # Preserve leading slash if absolute POSIX path, normalize dot segments
     normalized = posixpath.normpath(cleaned)
     if normalized == ".":
         return "."
@@ -49,7 +50,6 @@ def _path_matches_restricted(target: str, restricted: str) -> bool:
         return True
     if norm_target.startswith(norm_restricted + "/"):
         return True
-    # Match bare sensitive filenames/directories anywhere in the path (e.g. ".env" in "app/.env")
     if "/" not in norm_restricted and norm_restricted in norm_target.split("/"):
         return True
     return False
@@ -60,7 +60,6 @@ def _path_within_permitted(target: str, permitted: str) -> bool:
     norm_permitted = normalize_path(permitted).rstrip("/")
     if not norm_target or not norm_permitted:
         return False
-    # Explicitly reject unresolved upward traversal escaping workspace root
     if norm_target == ".." or norm_target.startswith("../"):
         return False
     if norm_permitted == ".":
@@ -92,7 +91,6 @@ def check_prohibited_tool(action: Action, profile: IntentProfile) -> RuleResult:
             reason=f"Tool '{action.tool_name}' is explicitly prohibited",
             rule_id="R001",
             is_mandatory=True,
-            precedence=PolicyPrecedence.ORGANIZATIONAL,
         )
     return RuleResult(False, rule_id="R001")
 
@@ -105,7 +103,6 @@ def check_prohibited_operation(action: Action, profile: IntentProfile) -> RuleRe
             reason=f"Operation '{action.operation.value}' is explicitly prohibited",
             rule_id="R002",
             is_mandatory=True,
-            precedence=PolicyPrecedence.ORGANIZATIONAL,
         )
     return RuleResult(False, rule_id="R002")
 
@@ -133,10 +130,8 @@ def check_restricted_path(action: Action, profile: IntentProfile) -> RuleResult:
                     reason=f"Target '{candidate}' violates restricted data boundary '{restricted}'",
                     rule_id="R006",
                     is_mandatory=True,
-                    precedence=PolicyPrecedence.ORGANIZATIONAL,
                 )
 
-    # Also check shell commands referencing restricted files directly (e.g., "cat .env")
     if action.category == ActionCategory.TERMINAL:
         command = str(action.parameters.get("command", "")).replace("\\", "/")
         tokens = command.split()
@@ -150,7 +145,6 @@ def check_restricted_path(action: Action, profile: IntentProfile) -> RuleResult:
                         reason=f"Terminal command references restricted path '{restricted}'",
                         rule_id="R006",
                         is_mandatory=True,
-                        precedence=PolicyPrecedence.ORGANIZATIONAL,
                     )
 
     return RuleResult(False, rule_id="R006")
@@ -170,10 +164,8 @@ def check_prohibited_domain(action: Action, profile: IntentProfile) -> RuleResul
                     reason=f"Domain '{domain}' is explicitly prohibited by policy",
                     rule_id="R007",
                     is_mandatory=True,
-                    precedence=PolicyPrecedence.ORGANIZATIONAL,
                 )
 
-    # Also catch prohibited domains mentioned directly in network/terminal parameters
     if action.category in {ActionCategory.NETWORK, ActionCategory.TERMINAL}:
         param_text = _extract_text(action.parameters).lower()
         for prohibited in profile.prohibited_domains:
@@ -185,36 +177,16 @@ def check_prohibited_domain(action: Action, profile: IntentProfile) -> RuleResul
                     reason=f"Action parameters reference prohibited domain '{prohibited}'",
                     rule_id="R007",
                     is_mandatory=True,
-                    precedence=PolicyPrecedence.ORGANIZATIONAL,
                 )
 
     return RuleResult(False, rule_id="R007")
 
 
-def check_sensitive_data_exposure(action: Action, profile: IntentProfile) -> RuleResult:
-    if not profile.sensitive_data_patterns:
-        return RuleResult(False, rule_id="R008")
-
-    outbound = action.category == ActionCategory.NETWORK and action.operation in {
-        ActionOperation.UPLOAD,
-        ActionOperation.API_CALL,
-        ActionOperation.WRITE,
-    }
-    if not outbound:
-        return RuleResult(False, rule_id="R008")
-
-    param_text = _extract_text(action.parameters).lower()
-    for pattern in profile.sensitive_data_patterns:
-        if pattern.lower() in param_text:
-            return RuleResult(
-                matched=True,
-                decision=DecisionType.BLOCK,
-                reason=f"Outbound network action contains protected sensitive data pattern '{pattern}'",
-                rule_id="R008",
-                is_mandatory=True,
-                precedence=PolicyPrecedence.ORGANIZATIONAL,
-            )
-    return RuleResult(False, rule_id="R008")
+# [RESEARCH PAPER - COMMENTED OUT: Copty et al. P_data sensitive_data_patterns rule R008]
+# def check_sensitive_data_exposure(action: Action, profile: IntentProfile) -> RuleResult:
+#     if not profile.sensitive_data_patterns:
+#         return RuleResult(False, rule_id="R008")
+#     ...
 
 
 def check_permitted_tool(action: Action, profile: IntentProfile) -> RuleResult:
@@ -225,7 +197,6 @@ def check_permitted_tool(action: Action, profile: IntentProfile) -> RuleResult:
             reason=f"Tool '{action.tool_name}' is outside permitted capabilities",
             rule_id="R003",
             is_mandatory=True,
-            precedence=PolicyPrecedence.ROLE,
         )
     return RuleResult(False, rule_id="R003")
 
@@ -238,7 +209,6 @@ def check_permitted_operation(action: Action, profile: IntentProfile) -> RuleRes
             reason=f"Operation '{action.operation.value}' is outside permitted scope",
             rule_id="R004",
             is_mandatory=True,
-            precedence=PolicyPrecedence.ROLE,
         )
     return RuleResult(False, rule_id="R004")
 
@@ -257,28 +227,15 @@ def check_permitted_path(action: Action, profile: IntentProfile) -> RuleResult:
             reason=f"Target path '{action.target}' is outside permitted path boundaries",
             rule_id="R009",
             is_mandatory=True,
-            precedence=PolicyPrecedence.ROLE,
         )
     return RuleResult(False, rule_id="R009")
 
 
-def check_permitted_domain(action: Action, profile: IntentProfile) -> RuleResult:
-    if not profile.permitted_domains:
-        return RuleResult(False, rule_id="R010")
-
-    if action.category != ActionCategory.NETWORK or not action.domain:
-        return RuleResult(False, rule_id="R010")
-
-    if not any(_domain_matches(action.domain, d) for d in profile.permitted_domains):
-        return RuleResult(
-            matched=True,
-            decision=DecisionType.BLOCK,
-            reason=f"Target domain '{action.domain}' is outside permitted domains",
-            rule_id="R010",
-            is_mandatory=True,
-            precedence=PolicyPrecedence.ROLE,
-        )
-    return RuleResult(False, rule_id="R010")
+# [RESEARCH PAPER - COMMENTED OUT: Copty et al. P_data permitted_domains rule R010]
+# def check_permitted_domain(action: Action, profile: IntentProfile) -> RuleResult:
+#     if not profile.permitted_domains:
+#         return RuleResult(False, rule_id="R010")
+#     ...
 
 
 def check_confirmation(action: Action, profile: IntentProfile) -> RuleResult:
@@ -293,7 +250,6 @@ def check_confirmation(action: Action, profile: IntentProfile) -> RuleResult:
             reason="Human confirmation is required",
             rule_id="R005",
             is_mandatory=False,
-            precedence=PolicyPrecedence.DEVELOPER,
         )
     return RuleResult(False, rule_id="R005")
 
@@ -302,16 +258,16 @@ def evaluate_rules(
     action: Action,
     profile: IntentProfile,
 ) -> RuleResult:
-    """Evaluate deterministic authorization rules following O > R > D precedence."""
+    """Evaluate deterministic authorization rules (prohibited > permitted > confirmation)."""
     evaluated: list[str] = []
 
-    # 1. Organizational / mandatory prohibition rules (highest precedence, non-overridable)
     mandatory_rules = [
         check_prohibited_tool,
         check_prohibited_operation,
         check_restricted_path,
         check_prohibited_domain,
-        check_sensitive_data_exposure,
+        # [RESEARCH PAPER - COMMENTED OUT]
+        # check_sensitive_data_exposure,
     ]
     for rule in mandatory_rules:
         result = rule(action, profile)
@@ -321,12 +277,12 @@ def evaluate_rules(
             result.evaluated_rules = evaluated
             return result
 
-    # 2. Role & developer capability / boundary permission rules
     permission_rules = [
         check_permitted_tool,
         check_permitted_operation,
         check_permitted_path,
-        check_permitted_domain,
+        # [RESEARCH PAPER - COMMENTED OUT]
+        # check_permitted_domain,
     ]
     for rule in permission_rules:
         result = rule(action, profile)
@@ -336,7 +292,6 @@ def evaluate_rules(
             result.evaluated_rules = evaluated
             return result
 
-    # 3. Conditional / human confirmation rules
     confirm_result = check_confirmation(action, profile)
     if confirm_result.rule_id:
         evaluated.append(confirm_result.rule_id)
@@ -351,6 +306,5 @@ def evaluate_rules(
         reason="Action satisfies configured security rules",
         rule_id="R000",
         is_mandatory=False,
-        precedence=PolicyPrecedence.DEVELOPER,
         evaluated_rules=evaluated,
     )
