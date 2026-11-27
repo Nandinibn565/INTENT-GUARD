@@ -167,9 +167,29 @@ def evaluate_case(case):
             )
         )
 
+    
     except ValueError as error:
         actual = "reject"
         error_message = str(error)
+
+        # Evidence-related security rejections must
+        # come from the expected permission check.
+        evidence_rejection_cases = {
+            "hallucinated_permission",
+            "conditional_permission"
+        }
+
+        if (
+            expected == "reject"
+            and case["id"] in evidence_rejection_cases
+            and "unverified explicit permissions"
+            not in error_message.casefold()
+        ):
+            problems.append(
+                "Unexpected rejection reason for "
+                "permission-evidence case"
+            )
+
 
     except Exception as error:
         actual = "error"
