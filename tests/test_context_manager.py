@@ -1,5 +1,6 @@
 import unittest
 
+
 from agent.memory.context_manager import ContextManager
 
 
@@ -32,6 +33,28 @@ class TestContextManager(unittest.TestCase):
 
         self.assertIn("Analyze request", context["completed_steps"])
         self.assertIn("Submit for authorization", context["pending_steps"])
+
+    def test_complete_step_moves_pending_to_completed(self):
+        self.manager.start_task("Test task")
+        step = "Read files"
+
+        self.manager.add_pending_step(step)
+        context = self.manager.complete_step(step)
+
+        self.assertNotIn(step, context["pending_steps"])
+        self.assertIn(step, context["completed_steps"])
+
+    def test_complete_step_does_not_duplicate_completed_step(self):
+        self.manager.start_task("Test task")
+        step = "Read files"
+
+        self.manager.add_pending_step(step)
+        self.manager.complete_step(step)
+        self.manager.complete_step(step)
+
+        context = self.manager.get_context()
+
+        self.assertEqual(context["completed_steps"].count(step), 1)
 
     def test_update_last_action(self):
         self.manager.start_task("Test task")
