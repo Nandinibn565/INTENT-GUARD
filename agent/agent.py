@@ -46,7 +46,6 @@ class Agent:
         print("\nGenerated Execution Plan:")
 
         for step in plan:
-            self.context_manager.update_step(step)
             self.context_manager.add_pending_step(step)
 
             print(f"{step['step']}. {step['description']}")
