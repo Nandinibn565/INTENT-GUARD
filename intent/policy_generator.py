@@ -19,6 +19,9 @@ from intent.policy_review import review_policy
 from intent.policy_audit import build_policy_audit
 
 
+from intent.policy_explainer import explain_policy
+
+
 
 
 
@@ -283,6 +286,41 @@ def generate_policy_with_review_and_audit(
 
     # Step 6: Return the combined result
     return final_result
+
+
+def generate_policy_with_review_audit_and_explanation(
+    user_instruction,
+    client=None
+):
+    """
+    Generate four outputs:
+    1. Authorization policy
+    2. Policy review
+    3. Permission evidence audit
+    4. Human-readable explanation
+
+    This function does not authorize execution.
+    """
+
+    # Step 1: Reuse the existing pipeline
+    result = generate_policy_with_review_and_audit(
+        user_instruction,
+        client=client
+    )
+
+    # Step 2: Get the generated policy
+    policy = result["policy"]
+
+    # Step 3: Build the human-readable explanation
+    explanation = explain_policy(policy)
+
+    # Step 4: Return all four outputs
+    return {
+        "policy": policy,
+        "review": result["review"],
+        "audit": result["audit"],
+        "explanation": explanation
+    }
 
 
 
