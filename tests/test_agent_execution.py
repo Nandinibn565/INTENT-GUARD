@@ -154,17 +154,25 @@ def test_task_proposal_wrapper_uses_real_authorization_engine():
         "pending_steps": task_result["plan"],
     }
 
+    step = task_result['plan'][0]
+    step['status'] = 'pending'
+    agent.context_manager.start_task(task_result['task'])
+    agent.context_manager.add_pending_step(step)
+
     result = agent.execute_task_proposal(
         task_result,
         make_proposal(),
         registry,
         agent_context=agent_context,
+        plan_step=step,
     )
 
     assert result["executed"] is True
     assert result["status"] == "EXECUTED"
     assert result["result"] == "mock contents"
     assert calls == ["project/app.py"]
+    assert step["status"] == "completed"
+    assert step in agent.context_manager.get_context()["completed_steps"]
 
 def test_authorized_execution_completes_plan_step():
     agent = Agent()
