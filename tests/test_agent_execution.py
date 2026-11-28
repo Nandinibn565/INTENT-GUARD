@@ -230,3 +230,64 @@ def test_ask_decision_does_not_execute_tool():
 
     assert result["executed"] is False
     assert calls == []
+
+def test_real_read_file_runs_through_guarded_agent_flow():
+    from agent.tools.read_file_tool import register_read_file_tool
+
+    agent = Agent()
+    registry = ToolRegistry()
+    register_read_file_tool(registry)
+
+    policy = {
+        "schema_version": "1.0",
+        "original_instruction": (
+            "Inspect agent/agent.py. You may read files in agent/. "
+            "Do not modify files or push commits."
+        ),
+        "goal": "Inspect the agent execution implementation",
+        "explicit_permissions": ["read_files"],
+        "inferred_actions": [],
+        "prohibitions": ["modify_files", "push_commits"],
+        "scope_restrictions": [
+            {"action": "read_files", "allowed_paths": ["agent/"]}
+        ],
+        "confirmation_required": [],
+        "preconditions": [],
+        "completion_criteria": ["Read the agent source"],
+        "ambiguities": [],
+    }
+
+    task_result = {
+        "task": "Inspect agent/agent.py",
+        "policy": policy,
+        "plan": [
+            {
+                "step": 1,
+                "description": "Read agent/agent.py",
+                "status": "pending",
+            }
+        ],
+        "trajectory": [],
+    }
+
+    step = task_result["plan"][0]
+    agent.context_manager.start_task(task_result["task"])
+    agent.context_manager.add_pending_step(step)
+
+    proposal = {
+        "tool_name": "read_file",
+        "action": "read",
+        "parameters": {"file_path": "agent/agent.py"},
+    }
+
+    result = agent.execute_task_proposal(
+        task_result,
+        proposal,
+        registry,
+        plan_step=step,
+    )
+
+    assert result["executed"] is True
+    assert result["status"] == "EXECUTED"
+    assert "class Agent" in result["result"]
+    assert step["status"] == "completed"
