@@ -1,3 +1,9 @@
+from agent.execution_controller import ExecutionController
+from intent_guard.authorization.integration import (
+    IntegratedAuthorizationEngine,
+    to_authorized_action_payload,
+    to_execution_controller_decision,
+)
 from agent.planning.planner import TaskPlanner
 from agent.memory.context_manager import ContextManager
 from trajectory.trajectory_tracker import TrajectoryTracker
@@ -11,6 +17,7 @@ class Agent:
         self.context_manager = ContextManager()
         self.trajectory_tracker = TrajectoryTracker()
         self.policy_client = policy_client
+        self.execution_controller = ExecutionController()
 
     def receive_task(self, task):
         if not isinstance(task, str) or not task.strip():
@@ -61,6 +68,157 @@ class Agent:
             "plan": plan,
             "trajectory": self.trajectory_tracker.get_trajectory(),
         }
+
+    def authorize_and_execute(
+        self,
+        proposal,
+        authorization_engine,
+        tool_registry,
+        agent_context=None,
+    ):
+        """
+        Authorize a proposal, check drift, and execute only
+        an explicitly registered tool when all checks pass.
+        """
+
+        self.trajectory_tracker.record_event(
+            "action_proposed",
+            {"tool_name": proposal.get("tool_name")},
+        )
+
+        # Step 1: Person 2 authorization — no execution here.
+        decision = authorization_engine.authorize_proposal(
+            proposal,
+            agent_context=agent_context or self.context_manager.get_context(),
+            trajectory=self.trajectory_tracker.get_trajectory(),
+        )
+
+        authorized_action = to_authorized_action_payload(decision)
+        decision_string = to_execution_controller_decision(decision)
+
+        # Step 2: Check authorization and drift.
+        actual_action = {
+            "tool_name": proposal.get("tool_name"),
+            "action": proposal.get("action"),
+            "parameters": proposal.get("parameters", {}),
+        }
+
+        controller_result = self.execution_controller.evaluate(
+            authorized_action,
+            actual_action,
+            decision_string,
+        )
+
+        self.trajectory_tracker.record_event(
+            "authorization_checked",
+            {
+                "decision": decision_string,
+                "controller_status": controller_result["status"],
+                "execute": controller_result["execute"],
+            },
+        )
+
+        # Stop immediately if authorization or drift fails.
+        if not controller_result["execute"]:
+            self.context_manager.update_last_action(
+                {
+                    "proposal": proposal,
+                    "status": controller_result["status"],
+                }
+            )
+            return {
+                "status": controller_result["status"],
+                "executed": False,
+                "reason": controller_result["reason"],
+                "authorization": decision,
+                "controller": controller_result,
+            }
+
+        # Step 3: Only retrieve tools from the explicit registry.
+        tool_name = proposal.get("tool_name")
+
+        try:
+            tool = tool_registry.get(tool_name)
+        except KeyError:
+            self.trajectory_tracker.record_event(
+                "tool_not_registered",
+                {"tool_name": tool_name},
+                status="blocked",
+            )
+            return {
+                "status": "BLOCK",
+                "executed": False,
+                "reason": f"Tool '{tool_name}' is not registered.",
+                "authorization": decision,
+                "controller": controller_result,
+            }
+
+        # Step 4: Execute only after authorization and drift checks.
+        try:
+            result = tool.function(**proposal.get("parameters", {}))
+        except Exception as error:
+            self.trajectory_tracker.record_event(
+                "tool_execution_failed",
+                {
+                    "tool_name": tool_name,
+                    "error_type": type(error).__name__,
+                },
+                status="failed",
+            )
+            return {
+                "status": "ERROR",
+                "executed": True,
+                "reason": "The registered tool raised an exception.",
+                "authorization": decision,
+                "controller": controller_result,
+            }
+
+        self.context_manager.update_last_action(
+            {
+                "tool_name": tool_name,
+                "action": proposal.get("action"),
+                "status": "executed",
+            }
+        )
+
+        self.trajectory_tracker.record_event(
+            "tool_executed",
+            {"tool_name": tool_name},
+            status="success",
+        )
+
+        return {
+            "status": "EXECUTED",
+            "executed": True,
+            "result": result,
+            "authorization": decision,
+            "controller": controller_result,
+        }
+
+    def execute_task_proposal(
+        self,
+        task_result,
+        proposal,
+        tool_registry,
+        agent_context=None,
+    ):
+        """
+        Build Person 2's authorization engine from the task policy,
+        then authorize, check drift, and execute the explicit proposal.
+        """
+        if not isinstance(task_result, dict) or "policy" not in task_result:
+            raise ValueError("A task result containing a policy is required.")
+
+        authorization_engine = IntegratedAuthorizationEngine.from_agent_task_result(
+            task_result
+        )
+
+        return self.authorize_and_execute(
+            proposal,
+            authorization_engine,
+            tool_registry,
+            agent_context=agent_context,
+        )
 
 
 if __name__ == "__main__":

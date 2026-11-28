@@ -60,12 +60,12 @@ class TestExecutionController(unittest.TestCase):
         self.assertEqual(result["status"], "BLOCK")
         self.assertFalse(result["execute"])
 
-        def test_missing_authorized_action_blocks_execution(self):
-            result = self.controller.evaluate(
-                None,
-                {"tool_name": "file_reader", "action": "read", "parameters": {}},
-                "ALLOW",
-            )
+    def test_missing_authorized_action_blocks_execution(self):
+        result = self.controller.evaluate(
+            None,
+            {"tool_name": "file_reader", "action": "read", "parameters": {}},
+            "ALLOW",
+        )
 
         self.assertEqual(result["status"], "BLOCK")
         self.assertFalse(result["execute"])

@@ -1,0 +1,167 @@
+from agent.agent import Agent
+from intent_guard.agent.tool_registry import ToolRegistry
+from intent_guard.authorization.action_schema import (
+    Action,
+    ActionCategory,
+    ActionOperation,
+    AuthorizationDecision,
+    DecisionType,
+)
+
+
+class FakeAuthorizationEngine:
+    def __init__(self, decision):
+        self.decision = decision
+
+    def authorize_proposal(self, proposal, **kwargs):
+        return self.decision
+
+
+def make_decision(decision_type, parameters=None):
+    action = Action(
+        tool_name="read_file",
+        category=ActionCategory.FILE,
+        operation=ActionOperation.READ,
+        parameters=parameters or {"file_path": "project/app.py"},
+    )
+    return AuthorizationDecision(
+        decision=decision_type,
+        reason="Test authorization decision",
+        action=action,
+    )
+
+
+def make_proposal():
+    return {
+        "tool_name": "read_file",
+        "action": "read",
+        "parameters": {"file_path": "project/app.py"},
+    }
+
+
+def test_block_decision_does_not_execute_tool():
+    agent = Agent()
+    registry = ToolRegistry()
+    calls = []
+    registry.register("read_file", lambda **kwargs: calls.append(kwargs))
+
+    engine = FakeAuthorizationEngine(make_decision(DecisionType.BLOCK))
+
+    result = agent.authorize_and_execute(make_proposal(), engine, registry)
+
+    assert result["executed"] is False
+    assert result["status"] == "BLOCK"
+    assert calls == []
+
+
+def test_drift_blocks_tool_execution():
+    agent = Agent()
+    registry = ToolRegistry()
+    calls = []
+    registry.register("read_file", lambda **kwargs: calls.append(kwargs))
+
+    engine = FakeAuthorizationEngine(
+        make_decision(
+            DecisionType.ALLOW,
+            {"file_path": "project/other.py"},
+        )
+    )
+
+    result = agent.authorize_and_execute(make_proposal(), engine, registry)
+
+    assert result["executed"] is False
+    assert result["status"] == "BLOCK"
+    assert calls == []
+
+
+def test_allow_without_drift_executes_registered_tool():
+    agent = Agent()
+    registry = ToolRegistry()
+    calls = []
+
+    registry.register(
+        "read_file",
+        lambda file_path: calls.append(file_path) or "mock contents",
+    )
+
+    engine = FakeAuthorizationEngine(make_decision(DecisionType.ALLOW))
+
+    result = agent.authorize_and_execute(make_proposal(), engine, registry)
+
+    assert result["executed"] is True
+    assert result["status"] == "EXECUTED"
+    assert result["result"] == "mock contents"
+    assert calls == ["project/app.py"]
+
+
+def test_unregistered_tool_does_not_execute():
+    agent = Agent()
+    registry = ToolRegistry()
+
+    engine = FakeAuthorizationEngine(make_decision(DecisionType.ALLOW))
+
+    result = agent.authorize_and_execute(make_proposal(), engine, registry)
+
+    assert result["executed"] is False
+    assert result["status"] == "BLOCK"
+
+
+def test_task_proposal_wrapper_uses_real_authorization_engine():
+    agent = Agent()
+    registry = ToolRegistry()
+    calls = []
+
+    registry.register(
+        "read_file",
+        lambda file_path: calls.append(file_path) or "mock contents",
+    )
+
+    policy = {
+        "schema_version": "1.0",
+        "original_instruction": (
+            "Check why my Python tests are failing. "
+            "Do not modify files or push commits. "
+            "You may read the files and run tests."
+        ),
+        "goal": "Diagnose failing Python tests",
+        "explicit_permissions": ["read_files", "run_tests"],
+        "inferred_actions": [],
+        "prohibitions": ["modify_files", "push_commits"],
+        "scope_restrictions": [
+            {"action": "read_files", "allowed_paths": ["project/"]},
+            {
+                "action": "modify_files",
+                "forbidden_resources": [".env", "public_api"],
+            },
+        ],
+        "confirmation_required": [],
+        "preconditions": [],
+        "completion_criteria": ["Root cause identified"],
+        "ambiguities": [],
+    }
+
+    task_result = {
+        "task": "Diagnose failing Python tests",
+        "policy": policy,
+        "plan": [{"step": 1, "description": "Read project/app.py"}],
+        "trajectory": [],
+    }
+
+    agent_context = {
+        "task": task_result["task"],
+        "current_step": 1,
+        "completed_steps": [],
+        "pending_steps": task_result["plan"],
+    }
+
+    result = agent.execute_task_proposal(
+        task_result,
+        make_proposal(),
+        registry,
+        agent_context=agent_context,
+    )
+
+    assert result["executed"] is True
+    assert result["status"] == "EXECUTED"
+    assert result["result"] == "mock contents"
+    assert calls == ["project/app.py"]
