@@ -220,6 +220,7 @@ class Agent:
         proposal,
         tool_registry,
         agent_context=None,
+        plan_step=None,
     ):
         """
         Build Person 2's authorization engine from the task policy,
@@ -237,6 +238,7 @@ class Agent:
             authorization_engine,
             tool_registry,
             agent_context=agent_context,
+            plan_step=plan_step,
         )
 
 
