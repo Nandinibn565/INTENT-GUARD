@@ -1,5 +1,5 @@
 from agent.execution_controller import ExecutionController
-from intent_guard.authorization.integration import (
+from authorization.integration import (
     IntegratedAuthorizationEngine,
     to_authorized_action_payload,
     to_execution_controller_decision,
@@ -86,7 +86,7 @@ class Agent:
             {"tool_name": proposal.get("tool_name")},
         )
 
-        # Step 1: Person 2 authorization — no execution here.
+        # Step 1: Person 2 authorization â€” no execution here.
         decision = authorization_engine.authorize_proposal(
             proposal,
             agent_context=agent_context or self.context_manager.get_context(),
