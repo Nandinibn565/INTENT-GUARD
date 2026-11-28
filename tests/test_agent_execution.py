@@ -217,3 +217,16 @@ def test_authorization_block_marks_plan_step_blocked():
     assert step in context["blocked_steps"]
     assert context["current_step"] is None
     assert calls == []
+
+def test_ask_decision_does_not_execute_tool():
+    agent = Agent()
+    registry = ToolRegistry()
+    calls = []
+    registry.register("read_file", lambda **kwargs: calls.append(kwargs))
+
+    engine = FakeAuthorizationEngine(make_decision(DecisionType.ASK))
+
+    result = agent.authorize_and_execute(make_proposal(), engine, registry)
+
+    assert result["executed"] is False
+    assert calls == []
