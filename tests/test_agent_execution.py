@@ -165,3 +165,47 @@ def test_task_proposal_wrapper_uses_real_authorization_engine():
     assert result["status"] == "EXECUTED"
     assert result["result"] == "mock contents"
     assert calls == ["project/app.py"]
+
+def test_authorized_execution_completes_plan_step():
+    agent = Agent()
+    agent.context_manager.start_task("Read a project file")
+    step = {"step": 5, "description": "Execute authorized tool", "status": "pending"}
+    agent.context_manager.add_pending_step(step)
+
+    registry = ToolRegistry()
+    registry.register("read_file", lambda file_path: "mock contents")
+    engine = FakeAuthorizationEngine(make_decision(DecisionType.ALLOW))
+
+    result = agent.authorize_and_execute(
+        make_proposal(), engine, registry, plan_step=step
+    )
+
+    context = agent.context_manager.get_context()
+    assert result["status"] == "EXECUTED"
+    assert step["status"] == "completed"
+    assert step in context["completed_steps"]
+    assert context["current_step"] is None
+
+
+def test_authorization_block_marks_plan_step_blocked():
+    agent = Agent()
+    agent.context_manager.start_task("Read a project file")
+    step = {"step": 5, "description": "Execute authorized tool", "status": "pending"}
+    agent.context_manager.add_pending_step(step)
+
+    registry = ToolRegistry()
+    calls = []
+    registry.register("read_file", lambda **kwargs: calls.append(kwargs))
+    engine = FakeAuthorizationEngine(make_decision(DecisionType.BLOCK))
+
+    result = agent.authorize_and_execute(
+        make_proposal(), engine, registry, plan_step=step
+    )
+
+    context = agent.context_manager.get_context()
+    assert result["status"] == "BLOCK"
+    assert step["status"] == "blocked"
+    assert step["blocked_reason"]
+    assert step in context["blocked_steps"]
+    assert context["current_step"] is None
+    assert calls == []

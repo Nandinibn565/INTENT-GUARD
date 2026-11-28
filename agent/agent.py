@@ -75,11 +75,15 @@ class Agent:
         authorization_engine,
         tool_registry,
         agent_context=None,
+        plan_step=None,
     ):
         """
         Authorize a proposal, check drift, and execute only
         an explicitly registered tool when all checks pass.
         """
+
+        if plan_step is not None:
+            self.context_manager.start_step(plan_step)
 
         self.trajectory_tracker.record_event(
             "action_proposed",
@@ -120,6 +124,10 @@ class Agent:
 
         # Stop immediately if authorization or drift fails.
         if not controller_result["execute"]:
+            if plan_step is not None:
+                self.context_manager.block_step(
+                    plan_step, controller_result["reason"]
+                )
             self.context_manager.update_last_action(
                 {
                     "proposal": proposal,
@@ -145,6 +153,10 @@ class Agent:
                 {"tool_name": tool_name},
                 status="blocked",
             )
+            if plan_step is not None:
+                self.context_manager.block_step(
+                    plan_step, f"Tool '{tool_name}' is not registered."
+                )
             return {
                 "status": "BLOCK",
                 "executed": False,
@@ -157,6 +169,10 @@ class Agent:
         try:
             result = tool.function(**proposal.get("parameters", {}))
         except Exception as error:
+            if plan_step is not None:
+                self.context_manager.block_step(
+                    plan_step, f"Tool execution failed: {type(error).__name__}"
+                )
             self.trajectory_tracker.record_event(
                 "tool_execution_failed",
                 {
@@ -172,6 +188,9 @@ class Agent:
                 "authorization": decision,
                 "controller": controller_result,
             }
+
+        if plan_step is not None:
+            self.context_manager.complete_step(plan_step)
 
         self.context_manager.update_last_action(
             {

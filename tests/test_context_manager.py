@@ -77,3 +77,45 @@ class TestContextManager(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+def test_start_step_marks_step_in_progress():
+    manager = ContextManager()
+    manager.start_task("Test task")
+    step = {"step": 1, "description": "Analyze task", "status": "pending"}
+    manager.add_pending_step(step)
+
+    context = manager.start_step(step)
+
+    assert step["status"] == "in_progress"
+    assert context["current_step"] == step
+    assert step not in context["pending_steps"]
+
+
+def test_complete_step_marks_status_and_clears_current_step():
+    manager = ContextManager()
+    manager.start_task("Test task")
+    step = {"step": 1, "description": "Analyze task", "status": "pending"}
+    manager.add_pending_step(step)
+    manager.start_step(step)
+
+    context = manager.complete_step(step)
+
+    assert step["status"] == "completed"
+    assert step in context["completed_steps"]
+    assert context["current_step"] is None
+
+
+def test_block_step_records_reason_and_clears_current_step():
+    manager = ContextManager()
+    manager.start_task("Test task")
+    step = {"step": 1, "description": "Run action", "status": "pending"}
+    manager.add_pending_step(step)
+    manager.start_step(step)
+
+    context = manager.block_step(step, "Authorization denied")
+
+    assert step["status"] == "blocked"
+    assert step["blocked_reason"] == "Authorization denied"
+    assert step not in context["pending_steps"]
+    assert step in context["blocked_steps"]
+    assert context["current_step"] is None
