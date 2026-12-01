@@ -1,5 +1,4 @@
-@"
-google-genai
+﻿google-genai
 python-dotenv
 pydantic>=2.0
 fastapi
@@ -8,4 +7,3 @@ pyyaml
 pytest
 httpx
 openai
-"@ | Set-Content requirements.txt
