@@ -21,6 +21,7 @@ from authorization.decision_engine import AuthorizationDecisionEngine
 class ToolAuthorizationBlockedError(PermissionError):
     """Raised in strict enforcement mode when a proposed tool call is blocked."""
 
+    # Stores the blocking AuthorizationDecision and formats a PermissionError message.
     def __init__(self, decision: AuthorizationDecision, message: str | None = None) -> None:
         self.decision = decision
         super().__init__(
@@ -31,6 +32,7 @@ class ToolAuthorizationBlockedError(PermissionError):
 class HumanApprovalRequiredError(ToolAuthorizationBlockedError):
     """Raised in strict enforcement mode when an ASK decision is unapproved or denied."""
 
+    # Stores the ASK AuthorizationDecision when strict mode blocks unapproved execution.
     def __init__(self, decision: AuthorizationDecision, message: str | None = None) -> None:
         super().__init__(
             decision,
@@ -68,6 +70,7 @@ class ToolInterceptor:
     or returns ASK and receives explicit confirmation via `approval_callback`.
     """
 
+    # Configures the interceptor with an IntentProfile, decision engine, approval callback, and enforcement mode.
     def __init__(
         self,
         intent_profile: IntentProfile,
@@ -84,6 +87,7 @@ class ToolInterceptor:
         self._registered_tools: dict[str, Callable[..., Any]] = {}
         self._history: list[InterceptionResult] = []
 
+    # Registers a named Python callable so execute() can authorize and run it on demand.
     def register_tool(self, tool_name: str, tool_fn: Callable[..., Any]) -> None:
         """Register a callable tool to be invoked only after authorization passes."""
         if not tool_name or not tool_name.strip():
@@ -92,6 +96,7 @@ class ToolInterceptor:
             raise TypeError("tool_fn must be callable")
         self._registered_tools[tool_name.strip()] = tool_fn
 
+    # Inspects raw arguments and runs the AuthorizationDecisionEngine without invoking any tool function.
     def inspect_and_authorize(
         self,
         tool_name: str,
@@ -107,6 +112,7 @@ class ToolInterceptor:
             execution_context=execution_context,
         )
 
+    # Safely calls tool_fn(**arguments) and returns (output, error_string) without crashing the interceptor.
     def _invoke_tool(
         self,
         tool_fn: Callable[..., Any] | None,
@@ -119,6 +125,7 @@ class ToolInterceptor:
         except Exception as exc:
             return None, f"{type(exc).__name__}: {exc}"
 
+    # Appends executed action details and tool outputs to ExecutionContext when auto_update_context is enabled.
     def _record_context_update(
         self,
         execution_context: ExecutionContext | None,
@@ -145,6 +152,7 @@ class ToolInterceptor:
                 }
             )
 
+    # Enforces BLOCK, ASK (via approval_callback), or ALLOW on an AuthorizationDecision before executing tool_fn.
     def enforce_decision(
         self,
         decision: AuthorizationDecision,
@@ -258,6 +266,7 @@ class ToolInterceptor:
         self._history.append(result)
         return result
 
+    # Authorizes a proposed tool call and enforces the resulting decision before calling tool_fn.
     def intercept(
         self,
         tool_name: str,
@@ -278,6 +287,7 @@ class ToolInterceptor:
             execution_context=execution_context,
         )
 
+    # Looks up a registered tool by name and runs intercept() on it.
     def execute(
         self,
         tool_name: str,
@@ -293,6 +303,7 @@ class ToolInterceptor:
             execution_context=execution_context,
         )
 
+    # Returns a guarded wrapper function that routes calls through intercept() before invoking tool_fn.
     def wrap_tool(
         self,
         tool_name: str,
@@ -301,6 +312,7 @@ class ToolInterceptor:
     ) -> Callable[..., InterceptionResult]:
         """Return a guarded wrapper around a Python tool callable."""
 
+        # Intercepts keyword arguments and executes tool_fn only if authorized.
         def guarded(**kwargs: Any) -> InterceptionResult:
             return self.intercept(
                 tool_name=tool_name,
@@ -312,13 +324,16 @@ class ToolInterceptor:
         guarded.__name__ = f"guarded_{tool_name}"
         return guarded
 
+    # Returns a copy of all recorded InterceptionResult entries.
     def get_history(self) -> list[InterceptionResult]:
         return list(self._history)
 
+    # Clears the recorded interception history list.
     def clear_history(self) -> None:
         self._history.clear()
 
 
+# Convenience helper that creates a ToolInterceptor and intercepts a single tool call.
 def intercept_tool_call(
     tool_name: str,
     arguments: dict[str, Any] | None,
