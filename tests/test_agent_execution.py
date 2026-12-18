@@ -1,5 +1,5 @@
 from agent.agent import Agent
-from intent_guard.agent.tool_registry import ToolRegistry
+from agent.tools.tool_registry import ToolRegistry
 from authorization.action_schema import (
     Action,
     ActionCategory,
