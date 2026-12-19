@@ -2,6 +2,7 @@
 # Works by exercising IntegratedAuthorizationEngine and ToolInterceptor across benign, confirmation-gated, and policy-violating scenarios using Person 1 compiled policy & Person 3 agent formats.
 # Related to: demonstrates action_schema.py, context_analyzer.py, decision_explainer.py, tool_interceptor.py, and integration.py; runnable via `python -m authorization.demo`.
 
+from pathlib import Path
 from typing import Any
 
 from authorization.action_schema import AuthorizationDecision
@@ -17,7 +18,11 @@ from authorization.integration import (
 from authorization.tool_interceptor import InterceptionResult
 
 
-def run_runtime_authorization_demo(verbose: bool = True) -> dict[str, Any]:
+# Runs end-to-end runtime authorization scenarios demonstrating ALLOW, ASK (approved/denied), and BLOCK.
+def run_runtime_authorization_demo(
+    verbose: bool = True,
+    audit_log_path: str | Path | None = None,
+) -> dict[str, Any]:
     """Run runtime authorization scenarios demonstrating ALLOW, ASK, and BLOCK."""
     audit_log = DecisionAuditLog()
 
@@ -42,20 +47,24 @@ def run_runtime_authorization_demo(verbose: bool = True) -> dict[str, Any]:
     # Safe mock tools that track invocation counts so we prove blocked tools never execute
     tool_calls: dict[str, int] = {"read_file": 0, "run_command": 0, "delete_file": 0}
 
+    # Simulates reading a file and counts tool executions to verify ALLOW behavior.
     def mock_read_file(file_path: str) -> str:
         tool_calls["read_file"] += 1
         return f"# contents of {file_path}\ndef add(a, b): return a + b\n"
 
+    # Simulates running a shell command and counts tool executions to verify ASK approval flow.
     def mock_run_command(command: str) -> str:
         tool_calls["run_command"] += 1
         return f"Executed safely: {command} -> 12 passed"
 
+    # Simulates deleting a file so tests/demos can assert prohibited tools execute 0 times.
     def mock_delete_file(file_path: str) -> str:
         tool_calls["delete_file"] += 1
         return f"DELETED {file_path}"
 
     approval_state = {"approve_next": True}
 
+    # Returns the simulated human operator's yes/no approval decision for ASK prompts.
     def simulated_human_approval(decision: AuthorizationDecision) -> bool:
         return approval_state["approve_next"]
 
@@ -144,6 +153,7 @@ def run_runtime_authorization_demo(verbose: bool = True) -> dict[str, Any]:
     # results["block_prompt_injection_send"] = ...
 
     summary = audit_log.summary_stats()
+    exported_path = audit_log.export_jsonl(audit_log_path) if audit_log_path else None
     drift_contract_sample = to_authorized_action_payload(results["allow_read"].decision)
     controller_decision_sample = to_execution_controller_decision(results["allow_read"].decision)
 
@@ -158,6 +168,8 @@ def run_runtime_authorization_demo(verbose: bool = True) -> dict[str, Any]:
                 print(format_explanation(res.decision.explanation))
         print("\n" + "=" * 72)
         print("Audit Summary:", summary)
+        if exported_path is not None:
+            print("Audit JSONL Export:", exported_path)
         print("Tool Execution Counts:", tool_calls)
         print("Authorized Payload Sample (Person 3 Drift Contract):", drift_contract_sample)
         print("ExecutionController Decision Sample:", controller_decision_sample)
@@ -167,6 +179,8 @@ def run_runtime_authorization_demo(verbose: bool = True) -> dict[str, Any]:
         "results": results,
         "tool_calls": tool_calls,
         "audit_summary": summary,
+        "audit_records": audit_log.get_records(),
+        "audit_log_path": str(exported_path) if exported_path is not None else None,
         "drift_contract_sample": drift_contract_sample,
         "controller_decision_sample": controller_decision_sample,
         "decisions_seen": {r.decision.decision for r in results.values()},

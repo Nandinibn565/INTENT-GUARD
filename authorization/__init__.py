@@ -136,6 +136,7 @@ __all__ = [
 ]
 
 
+# Lazily resolves run_runtime_authorization_demo to avoid double-import warnings when running python -m authorization.demo.
 def __getattr__(name: str):
     if name == "run_runtime_authorization_demo":
         from .demo import run_runtime_authorization_demo

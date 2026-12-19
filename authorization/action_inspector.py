@@ -1,6 +1,6 @@
-# Action inspection module that converts raw tool calls (tool_name + arguments) into structured Action objects.
-# Works by classifying tool categories/operations, assigning base risk, extracting targets/domains, and inferring potential consequences.
-# Related to: builds Action objects defined in action_schema.py; its output feeds into rule_engine.py, consequence_analyzer.py, context_analyzer.py, and decision_engine.py.
+""" Action inspection module that converts raw tool calls (tool_name + arguments) into structured Action objects.
+ Works by classifying tool categories/operations, assigning base risk, extracting targets/domains, and inferring potential consequences.
+ Related to: builds Action objects defined in action_schema.py; its output feeds into rule_engine.py, consequence_analyzer.py, context_analyzer.py, and decision_engine.py."""
 
 import re
 from urllib.parse import urlparse
@@ -131,6 +131,7 @@ _URL_PATTERN = re.compile(r"https?://[^\s'\"<>]+", re.IGNORECASE)
 # _EMAIL_PATTERN = re.compile(r"[\w.+-]+@([a-zA-Z0-9-]+\.[a-zA-Z0-9.-]+)")
 
 
+# Extracts the primary resource path, URL, or target identifier from raw tool arguments.
 def extract_target(arguments: dict) -> str | None:
     target_keys = (
         "file_path",
@@ -158,6 +159,7 @@ def extract_target(arguments: dict) -> str | None:
     return None
 
 
+# Extracts a normalized lowercase hostname from explicit domain/URL fields or shell command strings.
 def extract_domain(arguments: dict, target: str | None = None) -> str | None:
     """Extract normalized hostname/domain from URL or domain parameter."""
     candidates: list[str] = []
@@ -195,6 +197,7 @@ def extract_domain(arguments: dict, target: str | None = None) -> str | None:
     return None
 
 
+# Infers human-readable operational side effects based on tool category, operation, risk, and shell patterns.
 def infer_potential_consequences(
     tool_name: str,
     category: ActionCategory,
@@ -265,6 +268,7 @@ def infer_potential_consequences(
     return consequences
 
 
+# Converts a raw tool call (name + arguments) into a structured Action with category, operation, target, domain, risk, and consequences.
 def inspect_action(
     tool_name: str,
     arguments: dict | None = None,

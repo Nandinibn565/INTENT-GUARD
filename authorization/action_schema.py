@@ -91,7 +91,6 @@ class IntentProfile(BaseModel):
 # Describes what the AI agent actually wants to do.
 class Action(BaseModel):
     model_config = ConfigDict(extra="forbid")
-
     tool_name: str
     category: ActionCategory
     operation: ActionOperation

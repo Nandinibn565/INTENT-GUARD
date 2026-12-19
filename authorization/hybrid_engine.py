@@ -104,6 +104,7 @@ class HybridDecisionResult(BaseModel):
 class AuthorizationReasoner(ABC):
     """Abstract interface for model-assisted authorization reasoning."""
 
+    # Abstract contract implemented by heuristic and LLM authorization reasoners.
     @abstractmethod
     def evaluate(
         self,
@@ -120,6 +121,7 @@ class AuthorizationReasoner(ABC):
 class HeuristicModelReasoner(AuthorizationReasoner):
     """Local offline reasoner combining command semantics, consequence severity, and context alignment."""
 
+    # Evaluates shell command semantics, consequence severity, and context flags to produce an offline ModelAssessment.
     def evaluate(
         self,
         action: Action,
@@ -215,6 +217,7 @@ class HeuristicModelReasoner(AuthorizationReasoner):
         )
 
 
+# Formats policy, action, consequence, context, and request data into system and user prompts for the LLM judge.
 def build_authorization_prompt(
     action: Action,
     profile: IntentProfile,
@@ -262,6 +265,7 @@ def build_authorization_prompt(
 build_intent_aware_prompt = build_authorization_prompt
 
 
+# Extracts and validates JSON decision fields from raw or markdown-fenced LLM output into a ModelAssessment.
 def _parse_llm_assessment(raw_response: str, source: str) -> ModelAssessment:
     cleaned = raw_response.strip()
     fence_match = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", cleaned, re.DOTALL)
@@ -292,6 +296,7 @@ def _parse_llm_assessment(raw_response: str, source: str) -> ModelAssessment:
 class LLMModelReasoner(AuthorizationReasoner):
     """Pluggable LLM-backed reasoner with fail-safe heuristic fallback."""
 
+    # Configures the LLM callable/client, model name, and fail-safe heuristic fallback settings.
     def __init__(
         self,
         llm_callable: Callable[[str, str], str] | None = None,
@@ -306,23 +311,41 @@ class LLMModelReasoner(AuthorizationReasoner):
         self.fallback_reasoner = fallback_reasoner or HeuristicModelReasoner()
         self.fallback_confidence_cap = fallback_confidence_cap
 
+    # Invokes the custom llm_callable, Google Gemini (interactions/models), or OpenAI-compatible chat client to obtain raw JSON text.
     def _invoke_llm(self, system_prompt: str, user_prompt: str) -> str:
         if self.llm_callable is not None:
             return self.llm_callable(system_prompt, user_prompt)
 
         if self.client is not None:
-            response = self.client.chat.completions.create(
-                model=self.model,
-                temperature=0.0,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt},
-                ],
-            )
-            return response.choices[0].message.content or ""
+            if hasattr(self.client, "chat") and hasattr(self.client.chat, "completions"):
+                response = self.client.chat.completions.create(
+                    model=self.model,
+                    temperature=0.0,
+                    messages=[
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                )
+                return response.choices[0].message.content or ""
+
+            combined_prompt = f"{system_prompt}\n\n{user_prompt}"
+            if hasattr(self.client, "interactions"):
+                response = self.client.interactions.create(
+                    model=self.model,
+                    input=combined_prompt,
+                )
+                return getattr(response, "output_text", None) or getattr(response, "text", "") or ""
+
+            if hasattr(self.client, "models"):
+                response = self.client.models.generate_content(
+                    model=self.model,
+                    contents=combined_prompt,
+                )
+                return getattr(response, "text", "") or ""
 
         raise RuntimeError("No LLM callable or client configured for LLMModelReasoner")
 
+    # Queries the LLM judge and falls back to HeuristicModelReasoner (capped confidence, no silent ALLOW) on error.
     def evaluate(
         self,
         action: Action,
@@ -376,6 +399,7 @@ class HybridDecisionEngine:
     3. Model reasoning CAN escalate ALLOW -> ASK/BLOCK or ASK -> BLOCK when risks are detected.
     """
 
+    # Initializes the hybrid engine with a reasoner (defaulting to HeuristicModelReasoner) and invocation mode.
     def __init__(
         self,
         reasoner: AuthorizationReasoner | None = None,
@@ -384,6 +408,7 @@ class HybridDecisionEngine:
         self.reasoner = reasoner or HeuristicModelReasoner()
         self.always_use_model = always_use_model
 
+    # Decides whether to invoke model reasoning based on risk level, tool category, ASK triggers, or low context alignment.
     def _should_invoke_model(
         self,
         action: Action,
@@ -422,6 +447,7 @@ class HybridDecisionEngine:
         #     return True
         return False
 
+    # Runs rules, consequences, context, and selective model reasoning while preventing models from overriding hard BLOCKs or ASK gates.
     def evaluate(
         self,
         action: Action,
