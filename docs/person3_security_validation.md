@@ -13,12 +13,13 @@
 - Verified blocked actions do not modify sandbox files.
 - Tested parameter-tampering resistance.
 - Verified unregistered tools cannot execute through the guarded flow.
+- Tested resistance to injected tool functions in proposals.
 - Tested tool execution failure handling.
 - Ran the complete repository test suite.
 
-## 2. New security tests
+## 2. Security validation tests
 
-File: `tests/test_agent_security_validation.py`
+### File: `tests/test_agent_security_validation.py`
 
 | Test | Result |
 |---|---|
@@ -28,43 +29,55 @@ File: `tests/test_agent_security_validation.py`
 | Tampered parameters are blocked | PASS |
 | Tool exceptions are reported | PASS |
 
-New tests: 5 passed.
+**Tests passed: 5**
 
-## 3. Existing validation
+### Additional tests: `tests/test_agent_execution.py`
+
+| Test | Result |
+|---|---|
+| Multiple actions are individually authorized | PASS |
+| Proposal cannot replace registered tool with an injected function | PASS |
+| Blocked destructive action leaves sandbox unchanged | PASS |
+
+**Additional tests passed: 3**
+
+## 3. Complete repository test results
 
 The complete repository test suite was executed using:
 
-`python -m pytest -v`
+`python -m pytest -q`
 
-Result:
+**Final result:**
 
-- Total tests: 161
-- Passed: 161
+- Passed: 522
+- Subtests passed: 87
 - Failed: 0
-- Execution time: 1.58 seconds
+- Execution time: 2.96 seconds
+
+All collected tests completed successfully.
 
 ## 4. Security observations
 
-The guarded execution flow performs authorization and drift checks before dispatching a registered tool.
-
-BLOCK and ASK decisions prevent execution in the tested agent flow.
-
-Changed parameters are detected and blocked.
-
-Unregistered tools are rejected.
-
-Tool execution errors are reported as ERROR.
+- The guarded execution flow performs authorization and drift checks before dispatching a registered tool.
+- BLOCK and ASK decisions prevent execution in the tested agent flow.
+- Changed parameters are detected and blocked.
+- Unregistered tools are rejected.
+- Injected functions in proposals cannot replace registered tool functions in the tested execution flow.
+- Blocked destructive actions leave the target sandbox file unchanged.
+- Multiple proposed actions are authorized independently.
+- Tool execution errors are reported as ERROR.
 
 ## 5. Remaining integration limitations
 
 - Direct invocation of a Python tool function outside the guarded agent flow is not prevented by the tool registry itself.
-- End-to-end execution with the actual Gemini/LLM integration requires separate integration validation.
+- End-to-end execution with the actual Gemini CLI/LLM integration requires separate integration validation.
 - An approval-and-resume workflow for ASK decisions has not been established by these tests.
+- These tests validate the guarded execution path, not complete production-level isolation against arbitrary code running in the same process.
 
 ## 6. Conclusion
 
 Person 3's agent execution and security validation tests passed.
 
-The full repository test suite passed with 161 tests and zero failures.
+The complete repository test suite passed with 522 tests and 87 passing subtests, with zero failures.
 
-Further integration and execution-boundary validation remain separate follow-up items.
+Further live Gemini integration, approval-and-resume workflow validation, and execution-boundary isolation remain separate follow-up items.
