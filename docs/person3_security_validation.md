@@ -1,4 +1,4 @@
-ï»¿# Person 3 â€” Agent Execution and Security Validation
+# Person 3 — Agent Execution and Security Validation
 
 **Date:** 19 December 2026  
 **Role:** Agent Execution and Security Validation
@@ -78,6 +78,29 @@ All collected tests completed successfully.
 
 Person 3's agent execution and security validation tests passed.
 
-The complete repository test suite passed with 522 tests and 87 passing subtests, with zero failures.
+The complete repository test suite passed with 532 tests and 87 passing subtests, with zero failures.
 
 Further live Gemini integration, approval-and-resume workflow validation, and execution-boundary isolation remain separate follow-up items.
+## Gemini CLI Integration — Final Validation
+
+### Implementation
+- Added `agent/tools/gemini_cli_adapter.py` for structured Gemini CLI action proposals.
+- Added `agent/tools/gemini_agent_runner.py` to route proposals through the existing Agent authorization and execution workflow.
+- Restricted CLI configuration using sandbox mode, Plan Mode, and disabled extensions.
+- Passed registered tool names and descriptions to Gemini.
+- Validated proposal structure and rejected unregistered tool names.
+
+### Validation Results
+- Gemini integration tests: 10 passed.
+- Full repository test suite: 532 passed.
+- Subtests: 87 passed.
+- Failures: 0.
+- Added a real Agent and authorization-engine integration test using a mocked Gemini proposal.
+
+### Remaining Limitations
+- A successful live Gemini CLI proposal-to-execution run has not yet been verified.
+- ASK approval and resume behavior remains dependent on the existing authorization workflow.
+- CLI sandbox settings are additional safeguards, not proof of complete isolation.
+- Multi-action authorization is covered by existing Agent tests; sequential multi-action generation by Gemini CLI has not been established.
+
+
