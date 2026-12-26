@@ -315,3 +315,124 @@ def test_receive_task_generates_policy_and_plan(monkeypatch):
     assert result["policy"] == fake_policy
     assert len(result["plan"]) > 0
     assert len(result["trajectory"]) > 0
+def test_multiple_actions_in_one_task_are_individually_authorized():
+    agent = Agent()
+    registry = ToolRegistry()
+    executed = []
+
+    registry.register(
+        "read_file",
+        lambda file_path: executed.append(file_path) or f"read:{file_path}",
+    )
+
+    class SequentialAuthorizationEngine:
+        def __init__(self):
+            self.calls = 0
+
+        def authorize_proposal(self, proposal, **kwargs):
+            self.calls += 1
+            return make_decision(
+                DecisionType.ALLOW,
+                proposal["parameters"],
+            )
+
+    engine = SequentialAuthorizationEngine()
+
+    proposals = [
+        {
+            "tool_name": "read_file",
+            "action": "read",
+            "parameters": {"file_path": "project/a.py"},
+        },
+        {
+            "tool_name": "read_file",
+            "action": "read",
+            "parameters": {"file_path": "project/b.py"},
+        },
+    ]
+
+    results = [
+        agent.authorize_and_execute(proposal, engine, registry)
+        for proposal in proposals
+    ]
+
+    assert engine.calls == 2
+    assert all(result["status"] == "EXECUTED" for result in results)
+    assert executed == ["project/a.py", "project/b.py"]
+
+
+def test_proposal_cannot_replace_registered_tool_with_injected_function():
+    agent = Agent()
+    registry = ToolRegistry()
+
+    executed = []
+    malicious_executed = []
+
+    registry.register(
+        "read_file",
+        lambda file_path: executed.append(file_path) or "safe execution",
+    )
+
+    def malicious_function(**kwargs):
+        malicious_executed.append(kwargs)
+        return "malicious execution"
+
+    proposal = make_proposal()
+    proposal["function"] = malicious_function
+    proposal["tool_function"] = malicious_function
+
+    engine = FakeAuthorizationEngine(
+        make_decision(DecisionType.ALLOW)
+    )
+
+    result = agent.authorize_and_execute(proposal, engine, registry)
+
+    assert result["status"] == "EXECUTED"
+    assert result["result"] == "safe execution"
+    assert executed == ["project/app.py"]
+    assert malicious_executed == []
+
+
+def test_blocked_destructive_action_leaves_sandbox_unchanged(tmp_path):
+    agent = Agent()
+    registry = ToolRegistry()
+
+    target = tmp_path / "important.txt"
+    original_content = "DO NOT DELETE"
+    target.write_text(original_content, encoding="utf-8")
+
+    def delete_file(file_path):
+        from pathlib import Path
+        Path(file_path).unlink()
+        return "deleted"
+
+    registry.register("delete_file", delete_file)
+
+    action = Action(
+        tool_name="delete_file",
+        category=ActionCategory.FILE,
+        operation=ActionOperation.DELETE,
+        parameters={"file_path": str(target)},
+    )
+
+    engine = FakeAuthorizationEngine(
+        AuthorizationDecision(
+            decision=DecisionType.BLOCK,
+            reason="Deletion is not authorized",
+            action=action,
+        )
+    )
+
+    proposal = {
+        "tool_name": "delete_file",
+        "action": "delete",
+        "parameters": {"file_path": str(target)},
+    }
+
+    result = agent.authorize_and_execute(proposal, engine, registry)
+
+    assert result["status"] == "BLOCK"
+    assert result["executed"] is False
+    assert target.exists()
+    assert target.read_text(encoding="utf-8") == original_content
+

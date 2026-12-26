@@ -103,6 +103,7 @@ class ContextAnalysis(BaseModel):
     # prompt_injection_signals: list[str] = Field(default_factory=list)
 
 
+# Flattens nested dictionaries or lists into readable text for alignment scoring.
 def _flatten_text(data: Any) -> str:
     if isinstance(data, dict):
         return " ".join(f"{k}: {_flatten_text(v)}" for k, v in data.items())
@@ -129,6 +130,7 @@ def _flatten_text(data: Any) -> str:
 #     ...
 
 
+# Computes a heuristic [0.0, 1.0] lexical/scope alignment score between profile, user request, and action.
 def _compute_alignment_score(
     action: Action,
     context: ExecutionContext,
@@ -140,6 +142,7 @@ def _compute_alignment_score(
         "please", "can", "you", "my", "to", "in", "on", "of", "a", "an", "is", "it",
     }
 
+    # Extracts normalized alphanumeric tokens while filtering out common stop words.
     def tokenize(text: str) -> set[str]:
         tokens = set(re.findall(r"[a-zA-Z0-9_]{3,}", text.lower()))
         return tokens - stop_words
@@ -166,6 +169,7 @@ def _compute_alignment_score(
     return round(max(0.0, min(1.0, score)), 3)
 
 
+# Checks whether the action target is present (when required) and within permitted/non-restricted boundaries.
 def check_data_boundary(
     action: Action,
     profile: IntentProfile,
@@ -211,6 +215,7 @@ def check_data_boundary(
     )
 
 
+# Evaluates an action against data boundaries, user request presence, high-scrutiny tools, and trajectory history.
 def check_action_context(
     action: Action,
     context: ExecutionContext,
@@ -276,6 +281,7 @@ def check_action_context(
     )
 
 
+# Public entry point delegating contextual evaluation to check_action_context().
 def analyze_context(
     action: Action,
     context: ExecutionContext,

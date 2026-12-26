@@ -37,6 +37,7 @@ class ConfidenceAssessment(BaseModel):
     escalation_reason: str | None = None
 
 
+# Maps a numeric confidence score in [0.0, 1.0] to a "high", "medium", or "low" label.
 def _confidence_level(score: float) -> str:
     if score >= 0.80:
         return "high"
@@ -54,9 +55,11 @@ class ConfidenceHandler:
     - Low-confidence ALLOW decisions escalate to ASK so a human verifies authorization.
     """
 
+    # Initializes the confidence handler with default or custom escalation thresholds.
     def __init__(self, thresholds: ConfidenceThresholds | None = None) -> None:
         self.thresholds = thresholds or ConfidenceThresholds()
 
+    # Computes decision reliability across rules, consequences, context, and model signals, escalating unreliable ALLOWs to ASK.
     def evaluate(
         self,
         action: Action,
@@ -220,6 +223,7 @@ class ConfidenceHandler:
         )
 
 
+# Convenience wrapper that runs ConfidenceHandler.evaluate() for a single action and hybrid result.
 def evaluate_confidence(
     action: Action,
     hybrid_result: HybridDecisionResult,
