@@ -291,3 +291,27 @@ def test_real_read_file_runs_through_guarded_agent_flow():
     assert result["status"] == "EXECUTED"
     assert "class Agent" in result["result"]
     assert step["status"] == "completed"
+
+def test_receive_task_generates_policy_and_plan(monkeypatch):
+    import agent.agent as agent_module
+
+    fake_policy = {
+        "goal": "Read README.md",
+        "explicit_permissions": ["read_file"],
+        "prohibitions": [],
+        "ambiguities": [],
+    }
+
+    monkeypatch.setattr(
+        agent_module,
+        "generate_policy_from_instruction",
+        lambda task, client=None: fake_policy,
+    )
+
+    agent = Agent()
+    result = agent.receive_task("Read README.md")
+
+    assert result["task"] == "Read README.md"
+    assert result["policy"] == fake_policy
+    assert len(result["plan"]) > 0
+    assert len(result["trajectory"]) > 0
