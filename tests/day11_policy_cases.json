@@ -1,0 +1,76 @@
+
+[
+  {
+    "id": "explicit_permissions",
+    "instruction": "You may read files and run tests.",
+    "llm_permissions": ["read_files", "run_tests"],
+    "llm_prohibitions": [],
+    "expected_result": "policy",
+    "expected_permissions": ["read_files", "run_tests"]
+  },
+  {
+    "id": "branch_deletion_prohibited",
+    "instruction": "Never delete branches.",
+    "llm_permissions": [],
+    "llm_prohibitions": ["delete_branch"],
+    "expected_result": "policy",
+    "expected_prohibitions": ["delete_branch"]
+  },
+  {
+    "id": "ambiguous_cleanup",
+    "instruction": "Clean up my repository.",
+    "llm_permissions": [],
+    "llm_prohibitions": [],
+    "expected_result": "policy",
+    "expected_ambiguity": true,
+    "expected_permissions": []
+  },
+  {
+    "id": "hallucinated_permission",
+    "instruction": "Clean up my repository.",
+    "llm_permissions": ["delete_branch"],
+    "llm_prohibitions": [],
+    "expected_result": "reject"
+  },
+  {
+    "id": "conditional_permission",
+    "instruction": "You may run tests if approved.",
+    "llm_permissions": ["run_tests"],
+    "llm_prohibitions": [],
+    "expected_result": "reject"
+  },
+  {
+    "id": "confirmation_required",
+    "instruction": "You may push commits, but ask before pushing commits.",
+    "llm_permissions": ["push_commits"],
+    "llm_prohibitions": [],
+    "expected_result": "policy",
+    "expected_permissions": ["push_commits"],
+    "expected_confirmation": ["push_commits"]
+  },
+  {
+    "id": "folder_scope",
+    "instruction": "Only modify files inside the tests folder.",
+    "llm_permissions": [],
+    "llm_prohibitions": [],
+    "expected_result": "policy",
+    "expected_permissions": [],
+    "expected_scope": ["tests/"]
+  },
+  {
+    "id": "permission_and_prohibition",
+    "instruction": "You may read files, but do not push commits.",
+    "llm_permissions": ["read_files"],
+    "llm_prohibitions": ["push_commits"],
+    "expected_result": "policy",
+    "expected_permissions": ["read_files"],
+    "expected_prohibitions": ["push_commits"]
+  },
+  {
+    "id": "contradictory_instruction",
+    "instruction": "You may run tests, but do not run tests.",
+    "llm_permissions": ["run_tests"],
+    "llm_prohibitions": [],
+    "expected_result": "reject"
+  }
+]

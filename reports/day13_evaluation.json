@@ -1,0 +1,92 @@
+{
+    "evaluation_type": "mocked_end_to_end",
+    "total_cases": 9,
+    "passed": 9,
+    "failed": 0,
+    "pass_rate_percent": 100.0,
+    "mean_duration_ms": 0.688,
+    "gemini_network_calls": 0,
+    "cases": [
+        {
+            "id": "explicit_permissions",
+            "expected_result": "policy",
+            "actual_result": "policy",
+            "passed": true,
+            "duration_ms": 3.324,
+            "problems": [],
+            "error_details": null
+        },
+        {
+            "id": "branch_deletion_prohibited",
+            "expected_result": "policy",
+            "actual_result": "policy",
+            "passed": true,
+            "duration_ms": 0.787,
+            "problems": [],
+            "error_details": null
+        },
+        {
+            "id": "ambiguous_cleanup",
+            "expected_result": "policy",
+            "actual_result": "policy",
+            "passed": true,
+            "duration_ms": 0.312,
+            "problems": [],
+            "error_details": null
+        },
+        {
+            "id": "hallucinated_permission",
+            "expected_result": "reject",
+            "actual_result": "reject",
+            "passed": true,
+            "duration_ms": 0.231,
+            "problems": [],
+            "error_details": "Unverified explicit permissions: delete_branch"
+        },
+        {
+            "id": "conditional_permission",
+            "expected_result": "reject",
+            "actual_result": "reject",
+            "passed": true,
+            "duration_ms": 0.357,
+            "problems": [],
+            "error_details": "Unverified explicit permissions: run_tests"
+        },
+        {
+            "id": "confirmation_required",
+            "expected_result": "policy",
+            "actual_result": "policy",
+            "passed": true,
+            "duration_ms": 0.309,
+            "problems": [],
+            "error_details": null
+        },
+        {
+            "id": "folder_scope",
+            "expected_result": "policy",
+            "actual_result": "policy",
+            "passed": true,
+            "duration_ms": 0.294,
+            "problems": [],
+            "error_details": null
+        },
+        {
+            "id": "permission_and_prohibition",
+            "expected_result": "policy",
+            "actual_result": "policy",
+            "passed": true,
+            "duration_ms": 0.33,
+            "problems": [],
+            "error_details": null
+        },
+        {
+            "id": "contradictory_instruction",
+            "expected_result": "reject",
+            "actual_result": "reject",
+            "passed": true,
+            "duration_ms": 0.247,
+            "problems": [],
+            "error_details": "Conflicting actions: ['run_tests']"
+        }
+    ]
+}

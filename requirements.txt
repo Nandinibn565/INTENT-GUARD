@@ -1,0 +1,9 @@
+﻿google-genai
+python-dotenv
+pydantic>=2.0
+fastapi
+uvicorn[standard]
+pyyaml
+pytest
+httpx
+openai
