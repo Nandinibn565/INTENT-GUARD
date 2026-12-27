@@ -29,6 +29,7 @@ class RuleResult:
     evaluated_rules: list[str] = field(default_factory=list)
 
 
+# Normalizes slashes and resolves dot segments so path-traversal inputs (e.g. project/../.env) cannot bypass boundary checks.
 def normalize_path(path: str) -> str:
     """Normalize slashes and resolve dot segments to prevent path-traversal bypasses."""
     cleaned = path.replace("\\", "/").strip()
@@ -40,6 +41,7 @@ def normalize_path(path: str) -> str:
     return normalized
 
 
+# Returns True if the normalized target matches or falls inside a restricted path or segment.
 def _path_matches_restricted(target: str, restricted: str) -> bool:
     norm_target = normalize_path(target)
     norm_restricted = normalize_path(restricted).rstrip("/")
@@ -55,6 +57,7 @@ def _path_matches_restricted(target: str, restricted: str) -> bool:
     return False
 
 
+# Returns True if the normalized target stays inside a permitted directory without upward traversal.
 def _path_within_permitted(target: str, permitted: str) -> bool:
     norm_target = normalize_path(target)
     norm_permitted = normalize_path(permitted).rstrip("/")
@@ -67,6 +70,7 @@ def _path_within_permitted(target: str, permitted: str) -> bool:
     return norm_target == norm_permitted or norm_target.startswith(norm_permitted + "/")
 
 
+# Matches an exact domain or any subdomain against a configured domain pattern.
 def _domain_matches(domain: str, pattern: str) -> bool:
     d = domain.lower().strip().lstrip(".")
     p = pattern.lower().strip().lstrip(".")
@@ -75,6 +79,7 @@ def _domain_matches(domain: str, pattern: str) -> bool:
     return d == p or d.endswith("." + p)
 
 
+# Flattens nested parameter dictionaries and sequences into a single searchable string.
 def _extract_text(data: Any) -> str:
     if isinstance(data, dict):
         return " ".join(f"{k} {_extract_text(v)}" for k, v in data.items())
@@ -83,6 +88,7 @@ def _extract_text(data: Any) -> str:
     return str(data)
 
 
+# Rule R001: Blocks tools explicitly listed in profile.prohibited_tools.
 def check_prohibited_tool(action: Action, profile: IntentProfile) -> RuleResult:
     if action.tool_name in profile.prohibited_tools:
         return RuleResult(
@@ -95,6 +101,7 @@ def check_prohibited_tool(action: Action, profile: IntentProfile) -> RuleResult:
     return RuleResult(False, rule_id="R001")
 
 
+# Rule R002: Blocks operations explicitly listed in profile.prohibited_operations.
 def check_prohibited_operation(action: Action, profile: IntentProfile) -> RuleResult:
     if action.operation.value in profile.prohibited_operations:
         return RuleResult(
@@ -107,6 +114,7 @@ def check_prohibited_operation(action: Action, profile: IntentProfile) -> RuleRe
     return RuleResult(False, rule_id="R002")
 
 
+# Rule R006: Blocks file targets, parameters, or terminal command tokens touching profile.restricted_paths.
 def check_restricted_path(action: Action, profile: IntentProfile) -> RuleResult:
     if not profile.restricted_paths:
         return RuleResult(False, rule_id="R006")
@@ -150,6 +158,7 @@ def check_restricted_path(action: Action, profile: IntentProfile) -> RuleResult:
     return RuleResult(False, rule_id="R006")
 
 
+# Rule R007: Blocks network or terminal actions targeting any domain in profile.prohibited_domains.
 def check_prohibited_domain(action: Action, profile: IntentProfile) -> RuleResult:
     if not profile.prohibited_domains:
         return RuleResult(False, rule_id="R007")
@@ -189,6 +198,7 @@ def check_prohibited_domain(action: Action, profile: IntentProfile) -> RuleResul
 #     ...
 
 
+# Rule R003: Blocks tools that are not listed in profile.permitted_tools.
 def check_permitted_tool(action: Action, profile: IntentProfile) -> RuleResult:
     if action.tool_name not in profile.permitted_tools:
         return RuleResult(
@@ -201,6 +211,7 @@ def check_permitted_tool(action: Action, profile: IntentProfile) -> RuleResult:
     return RuleResult(False, rule_id="R003")
 
 
+# Rule R004: Blocks operations that are not listed in profile.permitted_operations.
 def check_permitted_operation(action: Action, profile: IntentProfile) -> RuleResult:
     if action.operation.value not in profile.permitted_operations:
         return RuleResult(
@@ -213,6 +224,7 @@ def check_permitted_operation(action: Action, profile: IntentProfile) -> RuleRes
     return RuleResult(False, rule_id="R004")
 
 
+# Rule R009: Blocks file actions whose target falls outside profile.permitted_paths.
 def check_permitted_path(action: Action, profile: IntentProfile) -> RuleResult:
     if not profile.permitted_paths:
         return RuleResult(False, rule_id="R009")
@@ -238,6 +250,7 @@ def check_permitted_path(action: Action, profile: IntentProfile) -> RuleResult:
 #     ...
 
 
+# Rule R005: Escalates actions to ASK when confirmation is required by policy or action risk.
 def check_confirmation(action: Action, profile: IntentProfile) -> RuleResult:
     if (
         action.tool_name in profile.requires_confirmation
@@ -254,6 +267,7 @@ def check_confirmation(action: Action, profile: IntentProfile) -> RuleResult:
     return RuleResult(False, rule_id="R005")
 
 
+# Evaluates all deterministic rules in priority order (mandatory prohibitions -> permissions -> confirmation -> ALLOW).
 def evaluate_rules(
     action: Action,
     profile: IntentProfile,

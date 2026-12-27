@@ -34,6 +34,7 @@ __all__ = [
 class DecisionExplainer:
     """Builds auditable, human- and machine-readable explanations for authorization decisions."""
 
+    # Assembles a complete DecisionExplanation with per-stage EvidenceItems, policy refs, risk/confidence summaries, and recommendation.
     def build_explanation(
         self,
         action: Action,
@@ -256,6 +257,7 @@ class DecisionExplainer:
             timestamp=datetime.now(timezone.utc).isoformat(),
         )
 
+    # Generates a concise one-line summary explaining why the action was ALLOWED, QUESTIONED (ASK), or BLOCKED.
     def _build_summary(
         self,
         action: Action,
@@ -293,6 +295,7 @@ class DecisionExplainer:
             f"(confidence={confidence.score:.2f}); {primary_reason}"
         )
 
+    # Suggests the next operational step (proceed, reject, or request human confirmation) based on the decision and risk flags.
     def _build_recommendation(
         self,
         action: Action,
@@ -326,6 +329,7 @@ class DecisionExplainer:
 
         return "Pause execution and request human approval to " + "; ".join(verify_points) + "."
 
+    # Renders a DecisionExplanation into a readable multi-line report for CLI output or human reviewers.
     def format_human_readable(self, explanation: DecisionExplanation) -> str:
         lines = [
             f"Decision: {explanation.decision.value}",
@@ -350,6 +354,7 @@ class DecisionExplainer:
             lines.append(f"Recommended Next Step: {explanation.recommended_next_step}")
         return "\n".join(lines)
 
+    # Serializes an AuthorizationDecision and its explanation into a JSON-compatible audit log dictionary.
     def to_audit_record(self, decision: AuthorizationDecision) -> dict[str, Any]:
         return {
             "timestamp": decision.explanation.timestamp if decision.explanation else datetime.now(timezone.utc).isoformat(),
@@ -372,15 +377,18 @@ class DecisionExplainer:
 class DecisionAuditLog:
     """Records authorization decisions and their explanations for auditing and review."""
 
+    # Initializes an empty in-memory audit log backed by a DecisionExplainer.
     def __init__(self, explainer: DecisionExplainer | None = None) -> None:
         self._explainer = explainer or DecisionExplainer()
         self._records: list[dict[str, Any]] = []
 
+    # Appends a serialized audit entry for the given AuthorizationDecision and returns it.
     def record(self, decision: AuthorizationDecision) -> dict[str, Any]:
         entry = self._explainer.to_audit_record(decision)
         self._records.append(entry)
         return entry
 
+    # Replaces the most recent audit entry (used when post-decision integration safeguards escalate a decision).
     def replace_last(self, decision: AuthorizationDecision) -> dict[str, Any]:
         entry = self._explainer.to_audit_record(decision)
         if self._records:
@@ -389,9 +397,11 @@ class DecisionAuditLog:
             self._records.append(entry)
         return entry
 
+    # Returns a shallow copy of all recorded audit entries.
     def get_records(self) -> list[dict[str, Any]]:
         return list(self._records)
 
+    # Returns all recorded audit entries matching the given DecisionType (ALLOW, ASK, or BLOCK).
     def filter_by_decision(self, decision_type: DecisionType) -> list[dict[str, Any]]:
         return [r for r in self._records if r["decision"] == decision_type.value]
 
@@ -399,6 +409,7 @@ class DecisionAuditLog:
     # def filter_by_intent_class(self, intent_class: IntentClass) -> list[dict[str, Any]]:
     #     return [r for r in self._records if r["intent_class"] == intent_class.value]
 
+    # Aggregates decision counts, uncertainty escalation count, and average confidence across recorded entries.
     def summary_stats(self) -> dict[str, Any]:
         total = len(self._records)
         by_decision = {dt.value: 0 for dt in DecisionType}
@@ -418,6 +429,7 @@ class DecisionAuditLog:
             "average_confidence": round(conf_sum / total, 3) if total else 0.0,
         }
 
+    # Writes all recorded audit entries to a UTF-8 JSON Lines (.jsonl) file.
     def export_jsonl(self, path: str | Path) -> Path:
         target = Path(path)
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -426,10 +438,12 @@ class DecisionAuditLog:
                 fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
         return target
 
+    # Clears all stored audit log entries from memory.
     def clear(self) -> None:
         self._records.clear()
 
 
+# Convenience function calling DecisionExplainer.build_explanation().
 def build_explanation(
     action: Action,
     profile: IntentProfile,
@@ -446,5 +460,6 @@ def build_explanation(
     )
 
 
+# Convenience function calling DecisionExplainer.format_human_readable().
 def format_explanation(explanation: DecisionExplanation) -> str:
     return DecisionExplainer().format_human_readable(explanation)

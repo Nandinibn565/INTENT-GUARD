@@ -22,6 +22,7 @@ class ConsequenceAssessment:
     requires_confirmation: bool
     findings: list[str] = field(default_factory=list)
 
+    # Serializes the ConsequenceAssessment dataclass into a plain dictionary.
     def model_dump(self, mode: str = "python") -> dict[str, Any]:
         return {
             "risk_level": self.risk_level.value,
@@ -101,6 +102,7 @@ DANGEROUS_COMMAND_PATTERNS = (
 )
 
 
+# Recursively checks whether any boolean/truthy flag in flag_names is set in nested parameters.
 def find_flag(data: Any, flag_names: set[str]) -> bool:
     if isinstance(data, dict):
         for key, value in data.items():
@@ -119,6 +121,7 @@ def find_flag(data: Any, flag_names: set[str]) -> bool:
     return False
 
 
+# Flattens nested parameter dictionaries and sequences into a single text string for inspection.
 def extract_parameter_text(data: Any) -> str:
     if isinstance(data, dict):
         return " ".join(
@@ -130,6 +133,7 @@ def extract_parameter_text(data: Any) -> str:
     return str(data)
 
 
+# Yields individual scalar string values from nested parameter structures.
 def _iter_parameter_values(data: Any):
     if isinstance(data, dict):
         for value in data.values():
@@ -141,6 +145,7 @@ def _iter_parameter_values(data: Any):
         yield str(data)
 
 
+# Detects broad targets such as "*", ".", "/", root drives, or wildcard path globs (e.g. "project/*").
 def has_broad_scope(action: Action) -> bool:
     broad_values = {
         "*",
@@ -172,6 +177,7 @@ def has_broad_scope(action: Action) -> bool:
     return False
 
 
+# Estimates the maximum number of files, paths, targets, or records affected by an action.
 def count_affected_resources(parameters: dict) -> int:
     resource_keys = {
         "files",
@@ -192,6 +198,7 @@ def count_affected_resources(parameters: dict) -> int:
     return maximum
 
 
+# Scores destructive, irreversible, broad-scope, bulk, and dangerous shell impacts to produce a ConsequenceAssessment.
 def analyze_consequences(
     action: Action,
 ) -> ConsequenceAssessment:

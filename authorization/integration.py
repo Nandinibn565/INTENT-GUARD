@@ -69,6 +69,7 @@ class CompiledPolicyMetadata(BaseModel):
     review_summary: dict[str, Any] | None = None
 
 
+# Normalizes a dictionary, Pydantic model, or plain Python object into a dict for adapter functions.
 def _as_dict(obj: Any) -> dict[str, Any]:
     if isinstance(obj, dict):
         return obj
@@ -79,6 +80,7 @@ def _as_dict(obj: Any) -> dict[str, Any]:
     raise TypeError(f"Unsupported object type for adaptation: {type(obj).__name__}")
 
 
+# Maps a Person 1 high-level action identifier or concrete tool/operation name into (tools, operations).
 def _resolve_identifier(identifier: str) -> tuple[list[str], list[str]]:
     """Resolve a Person 1 high-level action identifier or concrete tool/operation name."""
     key = identifier.strip().lower()
@@ -95,6 +97,7 @@ def _resolve_identifier(identifier: str) -> tuple[list[str], list[str]]:
     return [key], []
 
 
+# Unwraps either a flat Person 1 policy dict or a Day 14 {policy, review, audit, explanation} bundle.
 def _unwrap_person1_bundle(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any] | None]:
     """Support both Person 1 flat policy dicts and Day 14 {policy, review, audit, explanation} bundles."""
     if isinstance(raw.get("policy"), dict):
@@ -103,6 +106,7 @@ def _unwrap_person1_bundle(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[st
     return raw, None
 
 
+# Converts Person 1's compiled policy (or Day 14 bundle) into Person 2's IntentProfile and CompiledPolicyMetadata.
 def adapt_compiled_policy(
     compiled_policy: IntentProfile | dict[str, Any] | Any,
     *,
@@ -236,6 +240,7 @@ def adapt_compiled_policy(
     return profile, metadata
 
 
+# Extracts (tool_name, parameters) from a Person 3 ActionProposer proposal dictionary or object.
 def adapt_agent_proposal(proposal: dict[str, Any] | Any) -> tuple[str, dict[str, Any]]:
     """Extract (tool_name, arguments) from Person 3's ActionProposer proposal or dict."""
     raw = _as_dict(proposal)
@@ -254,6 +259,7 @@ def adapt_agent_proposal(proposal: dict[str, Any] | Any) -> tuple[str, dict[str,
     return tool_name.strip(), dict(params)
 
 
+# Converts Person 3's ContextManager dictionary and TrajectoryTracker events into an ExecutionContext.
 def adapt_agent_context(
     agent_context: ExecutionContext | dict[str, Any] | Any | None = None,
     *,
@@ -350,6 +356,7 @@ def adapt_agent_context(
     )
 
 
+# Formats an AuthorizationDecision into the authorized-action dict expected by Person 3's DriftDetector.
 def to_authorized_action_payload(decision: AuthorizationDecision) -> dict[str, Any]:
     """Produce the authorized-action dictionary compatible with Person 3's DriftDetector & ExecutionController."""
     return {
@@ -359,6 +366,7 @@ def to_authorized_action_payload(decision: AuthorizationDecision) -> dict[str, A
     }
 
 
+# Extracts the "ALLOW", "ASK", or "BLOCK" string expected by Person 3's ExecutionController and AuthorizationGuard.
 def to_execution_controller_decision(decision: AuthorizationDecision) -> str:
     """Return the ALLOW / ASK / BLOCK string expected by Person 3's ExecutionController & AuthorizationGuard."""
     return decision.decision.value
@@ -367,6 +375,7 @@ def to_execution_controller_decision(decision: AuthorizationDecision) -> str:
 class IntegratedAuthorizationEngine:
     """Person 2's integrated authorization facade for Person 1 policies and Person 3 agents."""
 
+    # Initializes the integrated facade with an IntentProfile, policy metadata, decision engine, and ToolInterceptor.
     def __init__(
         self,
         intent_profile: IntentProfile,
@@ -399,6 +408,7 @@ class IntegratedAuthorizationEngine:
             raise_on_block=raise_on_block,
         )
 
+    # Factory method constructing an IntegratedAuthorizationEngine directly from a Person 1 compiled policy.
     @classmethod
     def from_compiled_policy(
         cls,
@@ -431,6 +441,7 @@ class IntegratedAuthorizationEngine:
             always_use_model=always_use_model,
         )
 
+    # Factory method constructing an IntegratedAuthorizationEngine from Person 3's Agent.receive_task() output dict.
     @classmethod
     def from_agent_task_result(
         cls,
@@ -442,6 +453,7 @@ class IntegratedAuthorizationEngine:
             raise ValueError("Agent task result must include a 'policy' key")
         return cls.from_compiled_policy(task_result["policy"], **kwargs)
 
+    # Escalates side-effecting ALLOW decisions to ASK when Person 1's policy contains unresolved ambiguities or low confidence.
     def _apply_policy_ambiguity_safeguard(
         self, decision: AuthorizationDecision
     ) -> AuthorizationDecision:
@@ -506,6 +518,7 @@ class IntegratedAuthorizationEngine:
         self.audit_log.replace_last(updated)
         return updated
 
+    # Adapts and authorizes a Person 3 proposal and trajectory context without executing the tool.
     def authorize_proposal(
         self,
         proposal: dict[str, Any] | Any,
@@ -531,6 +544,7 @@ class IntegratedAuthorizationEngine:
         )
         return self._apply_policy_ambiguity_safeguard(decision)
 
+    # Adapts, authorizes, safeguards ambiguities, and enforces a Person 3 proposal before invoking tool_fn.
     def intercept_proposal(
         self,
         proposal: dict[str, Any] | Any,

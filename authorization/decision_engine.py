@@ -37,6 +37,7 @@ class AuthorizationDecisionEngine:
       6. Structured explainable decision record & optional audit logging
     """
 
+    # Wires up the hybrid engine, confidence handler, explainer, and optional audit log.
     def __init__(
         self,
         hybrid_engine: HybridDecisionEngine | None = None,
@@ -57,6 +58,7 @@ class AuthorizationDecisionEngine:
         self.explainer = explainer or DecisionExplainer()
         self.audit_log = audit_log
 
+    # Runs hybrid evaluation, confidence escalation, and explanation generation to return an AuthorizationDecision.
     def authorize(
         self,
         action: Action,
@@ -139,6 +141,7 @@ class AuthorizationDecisionEngine:
         return decision
 
 
+# Convenience function to authorize an action using only its IntentProfile (without execution context).
 def authorize_action(
     action: Action,
     intent_profile: IntentProfile,
@@ -159,6 +162,7 @@ def authorize_action(
     )
 
 
+# Convenience function to authorize an action alongside an ExecutionContext.
 def authorize_with_context(
     action: Action,
     intent_profile: IntentProfile,
