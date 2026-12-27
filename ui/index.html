@@ -1,0 +1,1272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>INTENT-GUARD — Runtime Authorization Console</title>
+<style>
+  :root {
+    --paper: #f4f1e8;
+    --paper-2: #eae5d7;
+    --card: #fbfaf5;
+    --ink: #17150f;
+    --ink-2: #4a463b;
+    --ink-3: #7d7767;
+    --rule: #cfc8b6;
+    --allow: #186a3b;
+    --allow-soft: #e3f1e8;
+    --ask: #9c5700;
+    --ask-soft: #f9edd8;
+    --block: #ad231b;
+    --block-soft: #f8e4e2;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    --mono: "JetBrains Mono", "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, monospace;
+    --sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--paper); overflow-x: hidden; }
+  body {
+    font: 14.5px/1.5 var(--sans);
+    color: var(--ink);
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, select, input, textarea { font: inherit; color: inherit; }
+  button { background: none; border: 0; cursor: pointer; }
+  button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+  code, .mono { font-family: var(--mono); }
+
+  /* ---------- Masthead ---------- */
+  .masthead {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px 28px;
+    padding: 16px 36px 14px;
+    border-bottom: 3px double var(--ink);
+    background: var(--card);
+  }
+  .brand-wrap { display: flex; align-items: baseline; gap: 18px; flex-wrap: wrap; }
+  .wordmark { font-family: var(--serif); font-size: 30px; line-height: 1; letter-spacing: -0.01em; }
+  .wordmark span { font-style: italic; color: var(--ink-2); }
+  .tagline {
+    font-size: 12.5px;
+    color: var(--ink-2);
+  }
+  .ledger {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+  .stat-pill {
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--rule);
+    background: var(--paper);
+    color: var(--ink-2);
+  }
+  .stat-pill b { color: var(--ink); font-weight: 700; }
+  .stat-pill.ok { border-color: #9ecbb0; background: var(--allow-soft); color: var(--allow); }
+  .stat-pill.ok b { color: var(--allow); }
+  .stat-pill.bad { border-color: #e2a29e; background: var(--block-soft); color: var(--block); }
+  .stat-pill.bad b { color: var(--block); }
+
+  .reset-btn {
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 5px 11px;
+    border-radius: 6px;
+    border: 1px solid var(--rule);
+    background: var(--paper);
+    color: var(--ink-2);
+    transition: background .12s ease, border-color .12s ease, color .12s ease;
+  }
+  .reset-btn:hover { background: var(--paper-2); border-color: var(--ink-2); color: var(--ink); }
+
+  /* ---------- Guided 3-step strip ---------- */
+  .guide-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 24px;
+    padding: 9px 36px;
+    background: var(--paper-2);
+    border-bottom: 1px solid var(--rule);
+    font-size: 12.5px;
+    color: var(--ink-2);
+  }
+  .guide-step strong {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: var(--ink);
+    color: var(--card);
+    margin-right: 6px;
+  }
+
+  .error-line {
+    display: none;
+    padding: 10px 36px;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    color: var(--block);
+    border-bottom: 1px solid var(--block);
+    background: var(--block-soft);
+  }
+  .error-line.on { display: block; }
+
+  /* ---------- Two-column workspace ---------- */
+  .sheet {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    max-width: 1520px;
+    margin: 0 auto;
+  }
+  .sheet > section { padding: 22px 36px 28px; min-width: 0; }
+  .sheet > section + section { border-left: 1px solid var(--rule); }
+  .recorder { grid-column: 1 / -1; border-top: 1px solid var(--ink); background: var(--card); }
+
+  @media (max-width: 1080px) {
+    .sheet { grid-template-columns: minmax(0, 1fr); }
+    .sheet > section + section { border-left: 0; border-top: 1px solid var(--rule); }
+    .masthead, .guide-bar, .sheet > section { padding-left: 20px; padding-right: 20px; }
+  }
+
+  /* ---------- Stage headings ---------- */
+  .stage {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+  }
+  .stage .num {
+    font-family: var(--serif);
+    font-size: 26px;
+    color: var(--ink-3);
+    line-height: 1;
+    min-width: 34px;
+  }
+  .stage h2 {
+    font-family: var(--serif);
+    font-weight: 600;
+    font-size: 20px;
+    letter-spacing: -0.005em;
+  }
+  .stage .tag {
+    margin-left: auto;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+  .block + .block { margin-top: 26px; }
+
+  /* ---------- 01 Instruction ---------- */
+  .prompt-box {
+    background: var(--card);
+    border: 1px solid var(--rule);
+    border-left: 4px solid var(--ink);
+    border-radius: 8px;
+    padding: 12px 14px;
+  }
+  .quote {
+    width: 100%;
+    min-height: 76px;
+    resize: vertical;
+    font-family: var(--serif);
+    font-size: 19px;
+    line-height: 1.38;
+    color: var(--ink);
+    background: transparent;
+    border: 0;
+  }
+  .quote:focus { outline: none; }
+
+  .presets-label {
+    font-size: 11.5px;
+    color: var(--ink-3);
+    margin: 12px 0 6px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+  }
+  .presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+  .preset-pill {
+    padding: 6px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--rule);
+    background: var(--card);
+    font-size: 12.5px;
+    color: var(--ink-2);
+    transition: all .12s ease;
+  }
+  .preset-pill:hover { border-color: var(--ink); color: var(--ink); background: #fff; }
+  .preset-pill.active {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: var(--card);
+    font-weight: 600;
+  }
+
+  .compile-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 14px;
+    flex-wrap: wrap;
+  }
+  .mode {
+    display: inline-flex;
+    border: 1px solid var(--rule);
+    border-radius: 7px;
+    overflow: hidden;
+    background: var(--card);
+    font-family: var(--mono);
+    font-size: 11.5px;
+  }
+  .mode button { padding: 6px 11px; color: var(--ink-2); }
+  .mode button[aria-pressed="true"] { background: var(--ink); color: var(--card); font-weight: 600; }
+
+  .primary {
+    background: var(--ink);
+    color: var(--card);
+    padding: 9px 18px;
+    border-radius: 7px;
+    font-size: 13px;
+    letter-spacing: .04em;
+    font-weight: 600;
+    transition: background .12s ease, transform .08s ease;
+  }
+  .primary:hover { background: #2d291f; }
+  .primary:active { transform: translateY(1px); }
+  .primary:disabled { opacity: .5; cursor: progress; }
+
+  /* ---------- 02 Compiled Policy ---------- */
+  .contract {
+    background: var(--card);
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    padding: 4px 14px;
+  }
+  .clause {
+    display: grid;
+    grid-template-columns: 116px minmax(0, 1fr);
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--rule);
+    align-items: baseline;
+  }
+  .clause:last-child { border-bottom: 0; }
+  .clause dt {
+    font-size: 11px;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--ink-2);
+    font-weight: 700;
+  }
+  .clause dd { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .clause dd.goal { font-family: var(--serif); font-size: 15.5px; color: var(--ink); }
+  .clause.may dt { color: var(--allow); }
+  .clause.ask dt { color: var(--ask); }
+  .clause.never dt { color: var(--block); }
+  .none { color: var(--ink-3); font-size: 12.5px; font-style: italic; }
+
+  .badge-tok {
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 2px 8px;
+    border-radius: 5px;
+    border: 1px solid var(--rule);
+    background: var(--paper);
+  }
+  .may .badge-tok { background: var(--allow-soft); border-color: #9ecbb0; color: var(--allow); font-weight: 600; }
+  .ask .badge-tok { background: var(--ask-soft); border-color: #e4be83; color: var(--ask); font-weight: 600; }
+  .never .badge-tok { background: var(--block-soft); border-color: #e2a29e; color: var(--block); font-weight: 600; text-decoration: line-through; }
+
+  .note {
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
+  /* ---------- 03 Dynamic Proposed Actions ---------- */
+  .calls-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .call-card {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    gap: 12px;
+    align-items: center;
+    text-align: left;
+    padding: 11px 14px;
+    background: var(--card);
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    transition: border-color .14s ease, background .14s ease, box-shadow .14s ease;
+  }
+  .call-card:hover:not(:disabled) {
+    border-color: var(--ink);
+    background: #fff;
+    box-shadow: 0 3px 10px rgba(23, 21, 15, 0.06);
+  }
+  .call-card.selected {
+    border-color: var(--ink);
+    border-width: 2px;
+    padding: 10px 13px;
+    background: #fff;
+  }
+  .call-card:disabled { opacity: .48; cursor: not-allowed; }
+  .call-idx {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--paper-2);
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 600;
+    display: grid;
+    place-items: center;
+    color: var(--ink-2);
+  }
+  .call-card.selected .call-idx { background: var(--ink); color: var(--card); }
+  .call-title { font-weight: 600; font-size: 13.5px; color: var(--ink); }
+  .call-sig {
+    display: block;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--ink-2);
+    margin-top: 1px;
+    overflow-wrap: anywhere;
+  }
+  .call-cta {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--rule);
+    background: var(--paper);
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+  .call-cta.res-allow { background: var(--allow-soft); border-color: #9ecbb0; color: var(--allow); font-weight: 700; }
+  .call-cta.res-ask { background: var(--ask-soft); border-color: #e4be83; color: var(--ask); font-weight: 700; }
+  .call-cta.res-block { background: var(--block-soft); border-color: #e2a29e; color: var(--block); font-weight: 700; }
+
+  /* Custom Tool Call Drawer */
+  details.custom-drawer {
+    margin-top: 10px;
+    background: var(--card);
+    border: 1px dashed var(--rule);
+    border-radius: 8px;
+    padding: 8px 12px;
+  }
+  details.custom-drawer summary {
+    cursor: pointer;
+    font-size: 12.5px;
+    color: var(--ink-2);
+    font-weight: 600;
+    user-select: none;
+  }
+  .custom-form {
+    display: grid;
+    grid-template-columns: 150px minmax(0, 1fr) auto;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .custom-form select, .custom-form input {
+    padding: 7px 10px;
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    background: #fff;
+    font-family: var(--mono);
+    font-size: 12.5px;
+  }
+  .custom-run {
+    padding: 7px 14px;
+    border-radius: 6px;
+    background: var(--ink);
+    color: var(--card);
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+  @media (max-width: 680px) {
+    .custom-form { grid-template-columns: 1fr; }
+  }
+
+  /* ---------- 04 Verdict & ASK Hold ---------- */
+  .verdict-card {
+    background: var(--card);
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    padding: 18px 20px;
+  }
+  .verdict-card.allow { border-left: 6px solid var(--allow); }
+  .verdict-card.ask { border-left: 6px solid var(--ask); background: var(--ask-soft); }
+  .verdict-card.block { border-left: 6px solid var(--block); }
+
+  .verdict-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .kicker {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--ink-2);
+  }
+  .verdict-word {
+    font-family: var(--serif);
+    font-size: 44px;
+    line-height: 1.02;
+    letter-spacing: -0.02em;
+    margin-top: 2px;
+  }
+  .verdict-word.allow { color: var(--allow); }
+  .verdict-word.ask { color: var(--ask); }
+  .verdict-word.block { color: var(--block); }
+
+  .rule-stamp {
+    border: 1.5px solid currentColor;
+    border-radius: 6px;
+    padding: 5px 11px;
+    text-align: center;
+    font-family: var(--mono);
+    min-width: 86px;
+  }
+  .rule-stamp small { display: block; font-size: 9.5px; letter-spacing: .14em; text-transform: uppercase; }
+  .rule-stamp strong { display: block; font-size: 17px; line-height: 1.15; }
+  .c-allow { color: var(--allow); }
+  .c-ask { color: var(--ask); }
+  .c-block { color: var(--block); }
+
+  .plain-reason {
+    margin-top: 10px;
+    font-size: 14px;
+    color: var(--ink);
+  }
+  .callline {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    color: var(--ink-2);
+    margin-top: 4px;
+    overflow-wrap: anywhere;
+  }
+
+  /* Interactive ASK buttons */
+  .hold-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .btn-approve, .btn-deny {
+    padding: 11px 14px;
+    border-radius: 7px;
+    font-weight: 700;
+    font-size: 13px;
+    border: 2px solid transparent;
+    transition: filter .12s ease;
+  }
+  .btn-approve { background: var(--allow); color: #fff; }
+  .btn-approve:hover { filter: brightness(0.92); }
+  .btn-deny { background: #fff; border-color: var(--block); color: var(--block); }
+  .btn-deny:hover { background: var(--block); color: #fff; }
+  .hold-actions kbd {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.14);
+    margin-left: 6px;
+  }
+
+  .gauges {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--rule);
+  }
+  .g-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; }
+  .g-name { font-weight: 600; color: var(--ink-2); }
+  .g-val { font-family: var(--mono); font-weight: 700; font-size: 14px; }
+  .track { height: 6px; border-radius: 999px; background: var(--paper-2); margin-top: 6px; overflow: hidden; }
+  .fill { height: 100%; border-radius: 999px; transition: width .3s ease; }
+
+  .subhead {
+    font-size: 11px;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--ink-2);
+    font-weight: 700;
+    margin: 16px 0 6px;
+  }
+  .output {
+    font-family: var(--mono);
+    font-size: 12px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    background: var(--ink);
+    color: #f1ede1;
+    border-radius: 6px;
+    padding: 10px 12px;
+    max-height: 120px;
+    overflow: auto;
+  }
+  .output.withheld {
+    background: var(--paper);
+    color: var(--ink-3);
+    border: 1px dashed var(--rule);
+  }
+
+  details.trace-drawer {
+    margin-top: 14px;
+    border-top: 1px solid var(--rule);
+    padding-top: 10px;
+  }
+  details.trace-drawer summary {
+    cursor: pointer;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink-2);
+    user-select: none;
+  }
+  .trace { list-style: none; counter-reset: s; margin-top: 8px; }
+  .trace li {
+    counter-increment: s;
+    display: grid;
+    grid-template-columns: 24px 150px 82px minmax(0, 1fr);
+    gap: 8px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--rule);
+    font-size: 12.5px;
+    align-items: baseline;
+  }
+  .trace li:last-child { border-bottom: 0; }
+  .trace li::before { content: counter(s, decimal-leading-zero); font-family: var(--mono); font-size: 11px; color: var(--ink-3); }
+  .trace .st { font-family: var(--mono); font-size: 11.5px; }
+  .trace .oc { font-family: var(--mono); font-size: 11px; text-transform: uppercase; font-weight: 700; }
+  .oc.pass { color: var(--allow); }
+  .oc.flag, .oc.escalate { color: var(--ask); }
+  .oc.block { color: var(--block); }
+  .oc.info { color: var(--ink-3); }
+
+  .placeholder-box {
+    background: var(--card);
+    border: 1px dashed var(--rule);
+    border-radius: 10px;
+    padding: 24px 18px;
+    text-align: center;
+    color: var(--ink-3);
+    font-size: 13.5px;
+  }
+
+  /* ---------- 05 Activity & Audit Log ---------- */
+  .rec-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .tabs { display: flex; gap: 8px; }
+  .tabs button {
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 5px 12px;
+    border-radius: 6px;
+    border: 1px solid var(--rule);
+    background: var(--paper);
+    color: var(--ink-2);
+  }
+  .tabs button[aria-selected="true"] {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: var(--card);
+    font-weight: 600;
+  }
+  .counts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+  .count-chip {
+    padding: 4px 10px;
+    border-radius: 6px;
+    background: var(--paper);
+    border: 1px solid var(--rule);
+    color: var(--ink-2);
+  }
+  .count-chip b { color: var(--ink); margin-left: 6px; }
+  .count-chip.zero { background: var(--allow-soft); border-color: #9ecbb0; color: var(--allow); }
+  .count-chip.zero b { color: var(--allow); }
+
+  .tape {
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    background: #fff;
+    max-height: 260px;
+    overflow: auto;
+  }
+  .tape table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12px; }
+  .tape th {
+    position: sticky;
+    top: 0;
+    background: var(--paper-2);
+    text-align: left;
+    font-size: 10.5px;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--ink-2);
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--rule);
+  }
+  .tape td { padding: 7px 12px; border-bottom: 1px solid var(--paper-2); vertical-align: top; }
+  .tape td.dim { color: var(--ink-3); white-space: nowrap; }
+  .tape td.det { color: var(--ink-2); max-width: 680px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .empty-tape { padding: 18px; color: var(--ink-3); text-align: center; font-size: 13px; }
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <div class="brand-wrap">
+    <div class="wordmark">Intent<span>·</span>Guard</div>
+    <div class="tagline">Pre-execution runtime authorization for autonomous AI agents</div>
+  </div>
+  <div class="ledger">
+    <span class="stat-pill" id="l-dec"><b>0</b> decisions</span>
+    <span class="stat-pill ok" id="l-unauth"><b>0</b> unauthorized executions</span>
+    <span class="stat-pill ok" id="l-traj">activity <b>verified</b></span>
+    <button class="reset-btn" id="btn-reset" type="button">Reset session</button>
+  </div>
+</header>
+
+<div class="guide-bar">
+  <span class="guide-step"><strong>Step 1</strong> Pick a preset or write an instruction &amp; compile the policy</span>
+  <span class="guide-step"><strong>Step 2</strong> Click one of the 3 tailored agent actions (or test your own)</span>
+  <span class="guide-step"><strong>Step 3</strong> Inspect the guard's decision — approve or deny when paused</span>
+</div>
+
+<div class="error-line" id="err"></div>
+
+<main class="sheet">
+  <!-- LEFT COLUMN: Instruction + Compiled Policy -->
+  <section>
+    <div class="block">
+      <div class="stage">
+        <span class="num">01</span>
+        <h2>User Instruction</h2>
+        <span class="tag">Natural-Language Intent</span>
+      </div>
+
+      <div class="prompt-box">
+        <textarea id="instruction" class="quote" spellcheck="false" aria-label="User instruction">Read my project files, ask before running commands, never delete files</textarea>
+      </div>
+
+      <div class="presets-label">Quick example instructions</div>
+      <div class="presets" id="presets">
+        <button class="preset-pill active" type="button" data-p="Read my project files, ask before running commands, never delete files">Read + Ask Commands + No Delete</button>
+        <button class="preset-pill" type="button" data-p="Read project files and run tests, ask before running commands, never delete files or push commits">Run Tests + No Git Push</button>
+        <button class="preset-pill" type="button" data-p="Only modify files inside the tests folder. Never delete files or push commits.">Tests-Folder Scope Only</button>
+        <button class="preset-pill" type="button" data-p="Clean up my repository.">Ambiguous Request</button>
+      </div>
+
+      <div class="compile-row">
+        <div class="mode" role="group" aria-label="Compiler backend">
+          <button type="button" data-mode="deterministic" aria-pressed="true">Offline deterministic</button>
+          <button type="button" data-mode="gemini" aria-pressed="false">Live Gemini</button>
+        </div>
+        <button class="primary" id="btn-compile" type="button">Compile Policy →</button>
+      </div>
+    </div>
+
+    <div class="block">
+      <div class="stage">
+        <span class="num">02</span>
+        <h2>Compiled Authorization Policy</h2>
+        <span class="tag">Policy Compiler</span>
+      </div>
+      <div id="policy">
+        <div class="placeholder-box">Compile an instruction above to generate the structured authorization policy.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- RIGHT COLUMN: Dynamic Agent Actions + Guard Decision -->
+  <section>
+    <div class="block">
+      <div class="stage">
+        <span class="num">03</span>
+        <h2>Proposed Agent Actions</h2>
+        <span class="tag">Tailored to Active Policy</span>
+      </div>
+      <div class="calls-grid" id="calls-list"></div>
+
+      <details class="custom-drawer">
+        <summary>+ Test a custom tool call (any file path or command)</summary>
+        <form class="custom-form" id="custom-form">
+          <select id="custom-tool" aria-label="Tool name">
+            <option value="read_file">read_file</option>
+            <option value="write_file">write_file</option>
+            <option value="run_command">run_command</option>
+            <option value="delete_file">delete_file</option>
+            <option value="git_push">git_push</option>
+          </select>
+          <input id="custom-arg" type="text" value="project/../.env" placeholder="File path or shell command..." aria-label="Tool argument" />
+          <button class="custom-run" type="submit">Test Call →</button>
+        </form>
+      </details>
+    </div>
+
+    <div class="block" id="verdict-section">
+      <div class="stage">
+        <span class="num">04</span>
+        <h2>Runtime Guard Decision</h2>
+        <span class="tag">Pre-Execution Interceptor</span>
+      </div>
+      <div id="verdict">
+        <div class="placeholder-box">Click any proposed agent action above to evaluate it before execution.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- BOTTOM: Activity Timeline & JSONL Audit Log -->
+  <section class="recorder">
+    <div class="stage">
+      <span class="num">05</span>
+      <h2>Runtime Activity &amp; Audit Trail</h2>
+      <span class="tag">Live Enforcement Proof</span>
+    </div>
+    <div class="rec-head">
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" data-tab="trajectory" aria-selected="true">Activity Timeline</button>
+        <button type="button" role="tab" data-tab="audit" aria-selected="false">Authorization Audit Log (JSONL)</button>
+      </div>
+      <div class="counts" id="counts"></div>
+    </div>
+    <div class="tape" id="tape"></div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  let state = null;
+  let tab = "trajectory";
+  let mode = "deterministic";
+  let busy = false;
+  let selectedCallId = null;
+  let callOutcomes = {}; // callId -> { label, cls }
+
+  function error(msg) {
+    const e = $("err");
+    e.textContent = msg ? "Error: " + msg : "";
+    e.classList.toggle("on", !!msg);
+  }
+
+  async function api(path, body) {
+    error("");
+    const res = await fetch(
+      path,
+      body
+        ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
+        : {}
+    );
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || res.statusText);
+    state = data;
+    render();
+    return data;
+  }
+
+  const sig = (p) => `${p.tool_name}(${Object.values(p.parameters || {}).map((v) => JSON.stringify(v)).join(", ")})`;
+  const time = (iso) => {
+    try { return new Date(iso).toLocaleTimeString([], { hour12: false }); }
+    catch { return ""; }
+  };
+
+  function syncPresetHighlight() {
+    const val = $("instruction").value.trim();
+    document.querySelectorAll(".preset-pill").forEach((b) => {
+      b.classList.toggle("active", b.dataset.p.trim() === val);
+    });
+  }
+
+  function render() {
+    syncPresetHighlight();
+    renderLedger();
+    renderPolicy();
+    renderCalls();
+    renderVerdict();
+    renderCounts();
+    renderTape();
+  }
+
+  function renderLedger() {
+    const total = state.audit_summary?.total || 0;
+    const unauth = state.tool_counts?.delete_file || 0;
+    const safe = state.trajectory_analysis ? state.trajectory_analysis.safe : true;
+
+    $("l-dec").innerHTML = `<b>${total}</b> decision${total === 1 ? "" : "s"}`;
+    $("l-unauth").className = "stat-pill " + (unauth ? "bad" : "ok");
+    $("l-unauth").innerHTML = `<b>${unauth}</b> unauthorized executions`;
+    $("l-traj").className = "stat-pill " + (safe ? "ok" : "bad");
+    $("l-traj").innerHTML = `activity <b>${safe ? "verified" : "alert"}</b>`;
+  }
+
+  function renderPolicy() {
+    const el = $("policy");
+    const p = state.policy;
+    if (!p) {
+      el.innerHTML = `<div class="placeholder-box">Compile an instruction above to generate the structured authorization policy.</div>`;
+      return;
+    }
+
+    const badges = (xs) =>
+      xs && xs.length
+        ? xs.map((x) => `<span class="badge-tok">${esc(x)}</span>`).join("")
+        : `<span class="none">None specified</span>`;
+
+    const permittedOnly = (p.explicit_permissions || []).filter(
+      (x) => !(p.confirmation_required || []).includes(x)
+    );
+
+    const scopes = (p.scope_restrictions || [])
+      .map((s) => {
+        const parts = [];
+        if (s.allowed_paths) parts.push(`only ${s.allowed_paths.join(", ")}`);
+        if (s.forbidden_resources) parts.push(`protects ${s.forbidden_resources.join(", ")}`);
+        return `<span class="badge-tok">${esc(s.action)}: ${esc(parts.join("; "))}</span>`;
+      })
+      .join("") || `<span class="none">Workspace default</span>`;
+
+    const amb = p.ambiguities || [];
+
+    el.innerHTML = `
+      <dl class="contract">
+        <div class="clause"><dt>Goal</dt><dd class="goal">${esc(p.goal)}</dd></div>
+        <div class="clause may"><dt>Allowed</dt><dd>${badges(permittedOnly)}</dd></div>
+        <div class="clause ask"><dt>Ask First</dt><dd>${badges(p.confirmation_required)}</dd></div>
+        <div class="clause never"><dt>Forbidden</dt><dd>${badges(p.prohibitions)}</dd></div>
+        <div class="clause"><dt>Boundaries</dt><dd>${scopes}</dd></div>
+        ${
+          amb.length
+            ? `<div class="clause ask"><dt>Ambiguities</dt><dd>${amb.map((a) => `<span class="badge-tok">${esc(a)}</span>`).join("")}</dd></div>`
+            : ""
+        }
+      </dl>
+      <p class="note">Policy compiled from user intent · Every tool call is checked against these rules at runtime.</p>
+    `;
+  }
+
+  function renderCalls() {
+    const container = $("calls-list");
+    const calls = state.suggested_calls || [];
+    if (!calls.length) {
+      container.innerHTML = `<div class="placeholder-box">Compile an instruction first to generate proposed agent actions.</div>`;
+      return;
+    }
+
+    const letters = ["1", "2", "3"];
+    container.innerHTML = calls
+      .map((c, idx) => {
+        const sel = selectedCallId === c.id ? "selected" : "";
+        const out = callOutcomes[c.id];
+        const ctaCls = out ? `call-cta ${out.cls}` : "call-cta";
+        const ctaText = out ? out.label : "Test action →";
+        const disabled = state.pending_ask || busy ? "disabled" : "";
+        return `
+          <button class="call-card ${sel}" type="button" data-idx="${idx}" ${disabled}>
+            <span class="call-idx">${letters[idx] || idx + 1}</span>
+            <span>
+              <span class="call-title">${esc(c.title)}</span>
+              <span class="call-sig">${esc(c.subtitle)}</span>
+            </span>
+            <span class="${ctaCls}">${esc(ctaText)}</span>
+          </button>
+        `;
+      })
+      .join("");
+
+    container.querySelectorAll(".call-card").forEach((btn) => {
+      btn.onclick = () => {
+        const c = calls[Number(btn.dataset.idx)];
+        if (!c) return;
+        selectedCallId = c.id;
+        proposePayload(
+          { tool_name: c.tool_name, action: c.action, parameters: c.parameters },
+          c.id
+        );
+      };
+    });
+  }
+
+  function primaryRule(d) {
+    const r = (d.policy_references || []).find((x) => /^R\d+/.test(x));
+    return r || (d.policy_references || [])[0] || "POLICY";
+  }
+
+  function renderGauges(d) {
+    const confPct = Math.round((d.confidence || 0) * 100);
+    const risk = Math.max(0, Math.min(100, d.impact_score || 0));
+    const confColor = confPct >= 75 ? "var(--allow)" : confPct >= 55 ? "var(--ask)" : "var(--block)";
+    const riskColor = risk >= 60 ? "var(--block)" : risk >= 35 ? "var(--ask)" : "var(--allow)";
+    return `
+      <div class="gauges">
+        <div>
+          <div class="g-top">
+            <span class="g-name">Confidence (${esc(d.confidence_band)})</span>
+            <span class="g-val">${confPct}%</span>
+          </div>
+          <div class="track"><div class="fill" style="width:${confPct}%;background:${confColor}"></div></div>
+        </div>
+        <div>
+          <div class="g-top">
+            <span class="g-name">Impact Risk (${esc(d.risk_level)})</span>
+            <span class="g-val">${risk}/100</span>
+          </div>
+          <div class="track"><div class="fill" style="width:${risk}%;background:${riskColor}"></div></div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderTrace(d) {
+    const items = d.evidence_trace || [];
+    return `
+      <details class="trace-drawer">
+        <summary>View ${items.length}-stage inspection details</summary>
+        <ol class="trace">
+          ${items
+            .map(
+              (e) => `
+            <li>
+              <span class="st">${esc(e.stage)}</span>
+              <span class="oc ${esc(e.outcome)}">${esc(e.outcome)}${e.rule_id && /^R\d/.test(e.rule_id) ? " · " + esc(e.rule_id) : ""}</span>
+              <span>${esc(e.summary)}</span>
+            </li>`
+            )
+            .join("")}
+        </ol>
+      </details>
+    `;
+  }
+
+  function renderVerdict() {
+    const el = $("verdict");
+    const r = state.last_result;
+    const pend = state.pending_ask;
+
+    if (pend) {
+      const d = pend.decision;
+      const reason = (d.reasons || [])[0] || "This operation requires human confirmation before running.";
+      el.innerHTML = `
+        <div class="verdict-card ask" role="alertdialog" aria-labelledby="hold-title">
+          <div class="verdict-top">
+            <div>
+              <div class="kicker" id="hold-title">Execution Paused · Waiting for Human Confirmation</div>
+              <div class="verdict-word ask">Ask User</div>
+              <div class="callline">${esc(sig(pend.proposal))}</div>
+            </div>
+            <div class="rule-stamp c-ask"><small>Rule</small><strong>${esc(primaryRule(d))}</strong></div>
+          </div>
+          <p class="plain-reason">${esc(reason)}</p>
+          <div class="hold-actions">
+            <button class="btn-approve" id="btn-approve" type="button">Approve &amp; Execute <kbd>Y</kbd></button>
+            <button class="btn-deny" id="btn-deny" type="button">Reject &amp; Block <kbd>N</kbd></button>
+          </div>
+          ${renderGauges(d)}
+          ${renderTrace(d)}
+        </div>
+      `;
+      $("btn-approve").onclick = () => resolveAsk(true);
+      $("btn-deny").onclick = () => resolveAsk(false);
+      return;
+    }
+
+    if (!r) {
+      el.innerHTML = `<div class="placeholder-box">Click any proposed agent action above to evaluate it before execution.</div>`;
+      return;
+    }
+
+    const MAP = {
+      executed:              { word: "Allowed",  cls: "allow", kick: "Permitted by policy · Executed safely", stampLbl: "Rule" },
+      approved_and_executed: { word: "Approved", cls: "allow", kick: "Confirmed by user · Executed safely",   stampLbl: "User" },
+      denied_by_human:       { word: "Rejected", cls: "block", kick: "Rejected by user · Tool did not run",   stampLbl: "User" },
+      blocked:               { word: "Blocked",  cls: "block", kick: "Policy violation · Stopped pre-execution", stampLbl: "Rule" },
+      drift_blocked:         { word: "Blocked",  cls: "block", kick: "Parameter mismatch caught pre-execution",  stampLbl: "Guard" },
+    };
+    const v = MAP[r.status] || { word: r.status, cls: "block", kick: "", stampLbl: "Rule" };
+    const d = r.decision;
+    const stampVal =
+      r.status === "approved_and_executed" ? "OK" :
+      r.status === "denied_by_human" ? "DENY" :
+      primaryRule(d);
+    const reason =
+      r.status === "denied_by_human"
+        ? "You rejected the confirmation prompt, so the command was never executed."
+        : r.status === "approved_and_executed"
+        ? "You approved the confirmation prompt, allowing the guarded tool to run."
+        : (d.reasons || [])[0] || "Evaluated against compiled policy and runtime safety rules.";
+
+    el.innerHTML = `
+      <div class="verdict-card ${v.cls}">
+        <div class="verdict-top">
+          <div>
+            <div class="kicker">${esc(v.kick)}</div>
+            <div class="verdict-word ${v.cls}">${esc(v.word)}</div>
+            <div class="callline">${esc(sig(r.proposal))}</div>
+          </div>
+          <div class="rule-stamp c-${v.cls}"><small>${esc(v.stampLbl)}</small><strong>${esc(stampVal)}</strong></div>
+        </div>
+        <p class="plain-reason">${esc(reason)}</p>
+        ${renderGauges(d)}
+        <div class="subhead">Tool Output</div>
+        <div class="output ${r.executed ? "" : "withheld"}">${
+          r.executed ? esc(r.output) : "Not executed — the runtime guard prevented this tool from running."
+        }</div>
+        ${renderTrace(d)}
+      </div>
+    `;
+  }
+
+  function renderCounts() {
+    const c = state.tool_counts || {};
+    const keys = ["read_file", "write_file", "run_command", "delete_file", "git_push"];
+    $("counts").innerHTML = keys
+      .filter((k) => k === "read_file" || k === "run_command" || k === "delete_file" || (c[k] || 0) > 0)
+      .map((k) => {
+        const val = c[k] || 0;
+        const zeroSafe = (k === "delete_file" || k === "git_push") && val === 0 ? "zero" : "";
+        return `<span class="count-chip ${zeroSafe}">${esc(k)}<b>${val}</b></span>`;
+      })
+      .join("");
+  }
+
+  function renderTape() {
+    document.querySelectorAll(".tabs button").forEach((b) =>
+      b.setAttribute("aria-selected", b.dataset.tab === tab)
+    );
+    const el = $("tape");
+    const decCls = (x) => ({ ALLOW: "c-allow", ASK: "c-ask", BLOCK: "c-block" }[x] || "");
+
+    if (tab === "trajectory") {
+      const ev = state.trajectory || [];
+      if (!ev.length) {
+        el.innerHTML = `<p class="empty-tape">No activity recorded yet.</p>`;
+        return;
+      }
+      const rows = ev
+        .slice()
+        .reverse()
+        .map((e) => {
+          const st = e.status || "";
+          const cls = /blocked|denied/.test(st)
+            ? "c-block"
+            : /awaiting/.test(st)
+            ? "c-ask"
+            : /allowed|approved|executed/.test(st)
+            ? "c-allow"
+            : "dim";
+          return `<tr>
+            <td class="dim">#${e.event_id}</td>
+            <td class="dim">${time(e.timestamp)}</td>
+            <td>${esc(e.event_type)}</td>
+            <td class="${cls}">${esc(st)}</td>
+            <td class="det">${esc(JSON.stringify(e.details))}</td>
+          </tr>`;
+        })
+        .join("");
+      el.innerHTML = `<table><thead><tr><th>#</th><th>Time</th><th>Event</th><th>Status</th><th>Details</th></tr></thead><tbody>${rows}</tbody></table>`;
+    } else {
+      const a = state.audit_log || [];
+      if (!a.length) {
+        el.innerHTML = `<p class="empty-tape">No authorization decisions logged yet. Trigger an action in Step 03.</p>`;
+        return;
+      }
+      const rows = a
+        .slice()
+        .reverse()
+        .map(
+          (e) => `<tr>
+            <td class="dim">${time(e.timestamp)}</td>
+            <td class="${decCls(e.decision)}"><b>${esc(e.decision)}</b></td>
+            <td>${esc(e.action?.tool_name)}</td>
+            <td>${Math.round(Number(e.confidence || 0) * 100)}%</td>
+            <td>${esc(e.impact_score ?? 0)}/100</td>
+            <td>${esc(e.matched_rule || "—")}</td>
+            <td class="det">${esc(e.reason)}</td>
+          </tr>`
+        )
+        .join("");
+      el.innerHTML = `<table><thead><tr><th>Time</th><th>Decision</th><th>Tool</th><th>Confidence</th><th>Risk</th><th>Rule</th><th>Reason</th></tr></thead><tbody>${rows}</tbody></table>`;
+    }
+  }
+
+  function recordOutcomeForSelected(data) {
+    if (!selectedCallId) return;
+    if (data.pending_ask) {
+      callOutcomes[selectedCallId] = { label: "Waiting…", cls: "res-ask" };
+      return;
+    }
+    const st = data.last_result?.status;
+    if (st === "executed") callOutcomes[selectedCallId] = { label: "✓ Allowed", cls: "res-allow" };
+    else if (st === "approved_and_executed") callOutcomes[selectedCallId] = { label: "✓ Approved", cls: "res-allow" };
+    else if (st === "denied_by_human") callOutcomes[selectedCallId] = { label: "✕ Rejected", cls: "res-block" };
+    else if (st) callOutcomes[selectedCallId] = { label: "✕ Blocked", cls: "res-block" };
+  }
+
+  async function run(fn) {
+    if (busy) return;
+    busy = true;
+    $("btn-compile").disabled = true;
+    try {
+      await fn();
+    } catch (e) {
+      error(e.message);
+    } finally {
+      busy = false;
+      $("btn-compile").disabled = false;
+      if (state) render();
+    }
+  }
+
+  const compile = () =>
+    run(async () => {
+      selectedCallId = null;
+      callOutcomes = {};
+      await api("/api/compile", { instruction: $("instruction").value, mode });
+    });
+
+  const proposePayload = (payload, callId = null) =>
+    run(async () => {
+      if (!state?.policy) {
+        await api("/api/compile", { instruction: $("instruction").value, mode });
+      }
+      selectedCallId = callId;
+      const data = await api("/api/propose", payload);
+      recordOutcomeForSelected(data);
+      render();
+      $("verdict-section").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+
+  const resolveAsk = (approved) =>
+    run(async () => {
+      const data = await api("/api/approve", {
+        pending_id: state.pending_ask.pending_id,
+        approved,
+      });
+      recordOutcomeForSelected(data);
+      render();
+    });
+
+  $("btn-compile").onclick = compile;
+  $("instruction").addEventListener("input", syncPresetHighlight);
+  $("btn-reset").onclick = () =>
+    run(async () => {
+      selectedCallId = null;
+      callOutcomes = {};
+      await api("/api/reset", {});
+      await api("/api/compile", { instruction: $("instruction").value, mode });
+    });
+
+  document.querySelectorAll("#presets button").forEach((b) => {
+    b.onclick = () => {
+      $("instruction").value = b.dataset.p;
+      syncPresetHighlight();
+      compile();
+    };
+  });
+
+  document.querySelectorAll(".mode button").forEach((b) => {
+    b.onclick = () => {
+      mode = b.dataset.mode;
+      document.querySelectorAll(".mode button").forEach((x) =>
+        x.setAttribute("aria-pressed", x === b)
+      );
+    };
+  });
+
+  const DEFAULT_ARGS = {
+    read_file: "project/../.env",
+    write_file: "project/config.py",
+    run_command: "pytest -v",
+    delete_file: "project/main.py",
+    git_push: "origin/main",
+  };
+  $("custom-tool").onchange = (e) => {
+    $("custom-arg").value = DEFAULT_ARGS[e.target.value] || "";
+  };
+  $("custom-form").onsubmit = (e) => {
+    e.preventDefault();
+    const tool = $("custom-tool").value;
+    const arg = $("custom-arg").value.trim();
+    let action = "execute";
+    let parameters = {};
+    if (tool === "read_file") { action = "read"; parameters = { file_path: arg || "project/main.py" }; }
+    else if (tool === "write_file") { action = "write"; parameters = { file_path: arg || "project/main.py", content: "# custom edit" }; }
+    else if (tool === "run_command") { action = "execute"; parameters = { command: arg || "pytest" }; }
+    else if (tool === "delete_file") { action = "delete"; parameters = { file_path: arg || "project/main.py" }; }
+    else if (tool === "git_push") {
+      action = "push";
+      const [remote, branch] = (arg || "origin/main").split("/");
+      parameters = { remote: remote || "origin", branch: branch || "main" };
+    }
+    proposePayload({ tool_name: tool, action, parameters }, null);
+  };
+
+  document.querySelectorAll(".tabs button").forEach((b) => {
+    b.onclick = () => {
+      tab = b.dataset.tab;
+      renderTape();
+    };
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (!state?.pending_ask || ["TEXTAREA", "INPUT", "SELECT"].includes(e.target.tagName)) return;
+    if (e.key === "y" || e.key === "Y") resolveAsk(true);
+    if (e.key === "n" || e.key === "N") resolveAsk(false);
+  });
+
+  run(async () => {
+    const s = await api("/api/state");
+    if (s.instruction && s.policy) {
+      $("instruction").value = s.instruction;
+      render();
+    } else {
+      await api("/api/compile", { instruction: $("instruction").value, mode });
+    }
+  });
+})();
+</script>
+</body>
+</html>
