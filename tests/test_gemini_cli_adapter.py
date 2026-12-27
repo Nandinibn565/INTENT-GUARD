@@ -16,6 +16,23 @@ def make_cli_response(proposal):
     )
 
 
+from contextlib import ExitStack
+
+
+def mock_gemini_cli(response):
+    stack = ExitStack()
+    stack.enter_context(
+        patch("agent.tools.gemini_cli_adapter.shutil.which", return_value="node")
+    )
+    stack.enter_context(
+        patch("agent.tools.gemini_cli_adapter.Path.is_file", return_value=True)
+    )
+    stack.enter_context(
+        patch("agent.tools.gemini_cli_adapter.subprocess.run", return_value=response)
+    )
+    return stack
+
+
 def test_valid_proposal_is_returned():
     proposal = {
         "tool_name": "read_file",
@@ -23,10 +40,7 @@ def test_valid_proposal_is_returned():
         "parameters": {"file_path": "README.md"},
     }
 
-    with patch(
-        "agent.tools.gemini_cli_adapter.subprocess.run",
-        return_value=make_cli_response(proposal),
-    ):
+    with mock_gemini_cli(make_cli_response(proposal)):
         result = GeminiCLIAdapter().propose(
             "Read README.md",
             ["read_file"],
@@ -42,10 +56,7 @@ def test_unknown_tool_is_rejected():
         "parameters": {"file_path": "README.md"},
     }
 
-    with patch(
-        "agent.tools.gemini_cli_adapter.subprocess.run",
-        return_value=make_cli_response(proposal),
-    ):
+    with mock_gemini_cli(make_cli_response(proposal)):
         with pytest.raises(PermissionError):
             GeminiCLIAdapter().propose(
                 "Read README.md",
@@ -61,10 +72,7 @@ def test_invalid_json_is_rejected():
         stderr="",
     )
 
-    with patch(
-        "agent.tools.gemini_cli_adapter.subprocess.run",
-        return_value=response,
-    ):
+    with mock_gemini_cli(response):
         with pytest.raises(ValueError):
             GeminiCLIAdapter().propose(
                 "Read README.md",
@@ -78,10 +86,7 @@ def test_missing_proposal_fields_are_rejected():
         "action": "read",
     }
 
-    with patch(
-        "agent.tools.gemini_cli_adapter.subprocess.run",
-        return_value=make_cli_response(proposal),
-    ):
+    with mock_gemini_cli(make_cli_response(proposal)):
         with pytest.raises(ValueError):
             GeminiCLIAdapter().propose(
                 "Read README.md",
@@ -97,11 +102,8 @@ def test_cli_failure_is_reported():
         stderr="CLI failed",
     )
 
-    with patch(
-        "agent.tools.gemini_cli_adapter.subprocess.run",
-        return_value=response,
-    ):
-        with pytest.raises(RuntimeError):
+    with mock_gemini_cli(response):
+        with pytest.raises(RuntimeError, match="Gemini CLI failed"):
             GeminiCLIAdapter().propose(
                 "Read README.md",
                 ["read_file"],

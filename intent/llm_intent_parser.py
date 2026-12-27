@@ -5,7 +5,10 @@ import shutil
 import subprocess
 
 from dotenv import load_dotenv
-from google import genai
+try:
+    from google import genai
+except ImportError:
+    genai = None
 from pydantic import BaseModel, Field
 
 
@@ -214,6 +217,11 @@ def parse_intent(user_instruction, client=None, backend=None):
             if not api_key:
                 raise RuntimeError(
                     "GEMINI_API_KEY is missing"
+                )
+
+            if genai is None:
+                raise RuntimeError(
+                    "google-genai package is not installed; install it or use backend='cli'"
                 )
 
             client = genai.Client(api_key=api_key)

@@ -8,6 +8,7 @@ version = "0.1.0"
 description = "Intent-aware authorization framework for AI agents"
 requires-python = ">=3.10"
 dependencies = [
+    "google-genai",
     "pydantic>=2.0",
     "fastapi",
     "uvicorn",
@@ -17,7 +18,7 @@ dependencies = [
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["authorization*"]
+include = ["agent*", "authorization*", "intent*", "monitoring*", "trajectory*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
