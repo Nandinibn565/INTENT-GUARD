@@ -1,20 +1,31 @@
 ﻿# Person 3 – Agent Execution and Validation
 
-## Test Results
+## 1. Automated Test Results
 
 | Test | Result |
 |---|---|
-| Gemini CLI single-action execution through INTENT-GUARD | PASSED |
+| Gemini CLI adapter and runner tests | PASSED (10/10) |
 | Multiple actions individually authorized | PASSED |
 | Injected function cannot replace registered tool | PASSED |
 | Blocked destructive action leaves sandbox unchanged | PASSED |
 
-Automated tests: 3 passed, 0 failed.
+Targeted security tests: 3 passed, 0 failed.
 
-## Integration Limitations
-- Live Gemini CLI execution was verified for one action.
+## 2. Live Integration Results
+
+- Gemini CLI successfully generated a single-action proposal.
+- The proposal passed through INTENT-GUARD authorization and was executed.
 - Live multi-action execution was not independently verified.
-- Docker sandbox isolation was not verified; the successful live test ran without Docker sandboxing.
+- Docker sandbox execution could not be completed.
 
-## Conclusion
-Gemini CLI successfully proposed and executed an authorized tool action through INTENT-GUARD. All three targeted automated security tests passed.
+## 3. Integration Issues Identified
+
+- Gemini CLI reported an IDE workspace directory mismatch.
+- Sandbox startup failed despite the Docker sandbox image being present.
+- Live sandbox isolation remains unverified.
+
+## 4. Conclusion
+
+The automated adapter and security tests passed successfully.
+Live single-action proposal and execution through INTENT-GUARD were demonstrated.
+Multi-action live execution and Docker sandbox integration remain outstanding validation items.
